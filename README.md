@@ -22,6 +22,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 - **Aggiornamenti:** l'app legge `releases/latest` di questo repository. Il versionCode è nel nome dell'APK (`iscrizioni-vc<N>.apk`). L'installazione passa dal `PackageInstaller` di sistema, che chiede una conferma.
 - **Chiavi API:** cifrate con AES-GCM e una chiave dell'Android Keystore, salvate con DataStore. Backup automatico di Android disattivato.
 - **Prova delle chiavi:** YouTube con channels.list su un canale noto (1 unità); Anthropic con una richiesta Messages da pochi token.
+- **Niente login Google (Fase 3):** le iscrizioni stanno sull'account brand del canale, e l'autorizzazione di Android vede solo l'account personale, senza canale. Si leggono quindi con la sola chiave API: `subscriptions.list` con `channelId`, che richiede iscrizioni pubbliche (youtube.com/account_privacy). Così non c'è neanche il problema dei token OAuth che scadono dopo 7 giorni. Il client OAuth Android creato in Google Cloud non è usato.
 - **Repository pubblico:** non contiene segreti. Le chiavi API staranno solo nelle impostazioni dell'app.
 
 ## Come si compila

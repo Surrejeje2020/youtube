@@ -11,29 +11,25 @@ import kotlinx.coroutines.flow.map
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-/** L'account Google collegato (non è un segreto: i token li tiene Android). */
-data class GoogleAccount(val email: String?, val channelTitle: String?)
-
 /** Impostazioni non segrete. */
 class SettingsStore(context: Context) {
     private val store = context.applicationContext.settingsStore
 
-    private val connected = stringPreferencesKey("google_connected")
-    private val email = stringPreferencesKey("google_email")
-    private val channel = stringPreferencesKey("google_channel_title")
+    private val channelId = stringPreferencesKey("my_channel_id")
+    private val channelTitle = stringPreferencesKey("my_channel_title")
 
-    val googleAccount: Flow<GoogleAccount?> = store.data.map { p ->
-        if (p[connected] == "true") GoogleAccount(p[email], p[channel]) else null
+    /** Il canale di cui leggere le iscrizioni (per esempio un account brand). */
+    val myChannel: Flow<YouTubeApi.Channel?> = store.data.map { p ->
+        p[channelId]?.let { YouTubeApi.Channel(it, p[channelTitle].orEmpty()) }
     }
 
-    suspend fun setGoogleAccount(account: GoogleAccount?) {
+    suspend fun setMyChannel(channel: YouTubeApi.Channel?) {
         store.edit { p ->
-            if (account == null) {
-                p.remove(connected); p.remove(email); p.remove(channel)
+            if (channel == null) {
+                p.remove(channelId); p.remove(channelTitle)
             } else {
-                p[connected] = "true"
-                if (account.email != null) p[email] = account.email else p.remove(email)
-                if (account.channelTitle != null) p[channel] = account.channelTitle else p.remove(channel)
+                p[channelId] = channel.id
+                p[channelTitle] = channel.title
             }
         }
     }

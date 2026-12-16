@@ -38,7 +38,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-import io.github.surrejeje2020.iscrizioni.data.GoogleAuth
+import io.github.surrejeje2020.iscrizioni.data.ApiKey
+import io.github.surrejeje2020.iscrizioni.data.SecretStore
 import io.github.surrejeje2020.iscrizioni.data.SettingsStore
 import io.github.surrejeje2020.iscrizioni.data.YouTubeApi
 import io.github.surrejeje2020.iscrizioni.data.YouTubeException
@@ -47,7 +48,7 @@ import kotlinx.coroutines.launch
 
 sealed interface ChannelsState {
     data object Loading : ChannelsState
-    data object NotSignedIn : ChannelsState
+    data object NotConfigured : ChannelsState
     data class Error(val message: String) : ChannelsState
     data class Loaded(val items: List<YouTubeApi.Subscription>) : ChannelsState
 }
@@ -67,26 +68,21 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
         state = ChannelsState.Loading
         viewModelScope.launch {
             val ctx = getApplication<Application>()
-            val account = SettingsStore(ctx).googleAccount.first()
-            if (account == null) {
-                state = ChannelsState.NotSignedIn
+            val channel = SettingsStore(ctx).myChannel.first()
+            val key = SecretStore(ctx).flow(ApiKey.YouTube).first()
+            if (channel == null || key == null) {
+                state = ChannelsState.NotConfigured
                 loadedOnce = false
                 return@launch
             }
             state = try {
-                val auth = GoogleAuth.authorize(ctx, account.email)
-                val token = auth.accessToken
-                if (auth.hasResolution() || token == null) {
-                    ChannelsState.Error("Serve di nuovo l'accesso a Google: vai in Impostazioni ed esci e rientra.")
-                } else {
-                    ChannelsState.Loaded(YouTubeApi.mySubscriptions(token))
-                }
+                ChannelsState.Loaded(YouTubeApi.subscriptions(key, channel.id))
             } catch (e: YouTubeException) {
                 ChannelsState.Error(e.message ?: "Errore YouTube.")
             } catch (e: java.io.IOException) {
                 ChannelsState.Error("Nessuna connessione: controlla la rete e riprova.")
             } catch (e: Exception) {
-                ChannelsState.Error(GoogleAuth.describe(e))
+                ChannelsState.Error(e.message ?: e.javaClass.simpleName)
             }
         }
     }
@@ -112,8 +108,8 @@ fun ChannelsScreen(vm: ChannelsViewModel = viewModel()) {
         }
         when (val s = vm.state) {
             ChannelsState.Loading -> Centered { CircularProgressIndicator() }
-            ChannelsState.NotSignedIn -> Centered {
-                Text("Accedi con Google dalla scheda Impostazioni per vedere le tue iscrizioni.", textAlign = TextAlign.Center)
+            ChannelsState.NotConfigured -> Centered {
+                Text("In Impostazioni salva la chiave YouTube e il tuo canale per vedere le iscrizioni.", textAlign = TextAlign.Center)
             }
             is ChannelsState.Error -> Centered {
                 Text(s.message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error)

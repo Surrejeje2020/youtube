@@ -36,8 +36,8 @@ fun SettingsScreen() {
     ) {
         Text("Impostazioni", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(24.dp))
-        SectionTitle("Account Google")
-        GoogleAccountSection()
+        SectionTitle("Il tuo canale")
+        MyChannelSection()
         Spacer(Modifier.height(32.dp))
         SectionTitle("Chiavi API")
         ApiKeysSection()
