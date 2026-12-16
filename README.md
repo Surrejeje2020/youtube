@@ -9,8 +9,9 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 |---|---|
 | 1. Scheletro e aggiornamento in-app | completata e verificata (build 1 e 2) |
 | 2. Impostazioni e chiavi | completata e verificata (build 3–5) |
-| 3. Login Google e iscrizioni | in corso |
-| 4–12 | da fare |
+| 3. Iscrizioni (senza login, vedi Decisioni) | completata e verificata (build 6–8) |
+| 4. Feed senza Shorts | da fare |
+| 5–12 | da fare |
 
 ## Decisioni prese
 
