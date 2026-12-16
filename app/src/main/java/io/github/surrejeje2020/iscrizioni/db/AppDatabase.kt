@@ -5,6 +5,10 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
@@ -32,6 +36,8 @@ data class VideoEntity(
     val publishedAt: Long,
     val durationSeconds: Long,
     val thumbnailUrl: String?,
+    /** Segnato come visto: automaticamente quando lo si apre dall'app, o a mano col tocco prolungato. */
+    val watched: Boolean = false,
 )
 
 @Dao
@@ -57,17 +63,24 @@ interface VideoDao {
     @Query("SELECT * FROM videos ORDER BY publishedAt DESC LIMIT :limit")
     fun latest(limit: Int): Flow<List<VideoEntity>>
 
+    @Query("SELECT * FROM videos WHERE watched = 0 ORDER BY publishedAt DESC LIMIT :limit")
+    fun latestUnwatched(limit: Int): Flow<List<VideoEntity>>
+
+    @Query("UPDATE videos SET watched = :watched WHERE id = :id")
+    suspend fun setWatched(id: String, watched: Boolean)
+
     @Query("SELECT id FROM videos WHERE id IN (:ids)")
     suspend fun existing(ids: List<String>): List<String>
 
-    @Upsert
-    suspend fun upsert(videos: List<VideoEntity>)
+    /** Solo video nuovi: se c'è già, la riga (con lo stato "visto") resta com'è. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNew(videos: List<VideoEntity>)
 
     @Query("DELETE FROM videos WHERE channelId NOT IN (:keep)")
     suspend fun deleteOtherChannels(keep: List<String>)
 }
 
-@Database(entities = [ChannelEntity::class, VideoEntity::class], version = 1, exportSchema = false)
+@Database(entities = [ChannelEntity::class, VideoEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun channels(): ChannelDao
     abstract fun videos(): VideoDao
@@ -82,10 +95,18 @@ abstract class AppDatabase : RoomDatabase() {
     }
 
     companion object {
+        /** Versione 2: colonna "watched" nei video. */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE videos ADD COLUMN watched INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
+                .addMigrations(MIGRATION_1_2)
                 .build().also { instance = it }
         }
     }

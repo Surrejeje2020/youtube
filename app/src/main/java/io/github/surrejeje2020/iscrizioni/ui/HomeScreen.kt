@@ -6,7 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.remember
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,6 +70,19 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.sync() }
     }
 
+    fun open(context: Context, video: VideoEntity) {
+        viewModelScope.launch { repo.setWatched(video.id, true) }
+        openInYouTube(context, video.id)
+    }
+
+    fun toggleWatched(video: VideoEntity) {
+        viewModelScope.launch { repo.setWatched(video.id, !video.watched) }
+    }
+
+    fun setHideWatched(hide: Boolean) {
+        viewModelScope.launch { repo.setHideWatched(hide) }
+    }
+
     /** Dalla scheda Canali: rilegge anche l'elenco delle iscrizioni. */
     fun refreshSubscriptions() {
         viewModelScope.launch { repo.sync(forceSubscriptions = true) }
@@ -74,7 +93,10 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 @Composable
 fun HomeScreen(vm: FeedViewModel = viewModel()) {
     val context = LocalContext.current
-    val videos by vm.repo.latestVideos(FeedRepository.FEED_SIZE).collectAsState(initial = null)
+    val hideWatched by vm.repo.hideWatched.collectAsState(initial = false)
+    val videosFlow = remember(hideWatched) { vm.repo.latestVideos(FeedRepository.FEED_SIZE, hideWatched) }
+    val videos by videosFlow.collectAsState(initial = null)
+    val haptics = LocalHapticFeedback.current
     val status by vm.repo.status.collectAsState()
     val lastSync by vm.repo.lastSync.collectAsState(initial = null)
     val syncing = status is SyncStatus.Running
@@ -85,6 +107,12 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Home", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = { vm.setHideWatched(!hideWatched) }) {
+                Icon(
+                    if (hideWatched) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                    contentDescription = if (hideWatched) "Mostra i visti" else "Nascondi i visti",
+                )
+            }
             IconButton(onClick = vm::refresh, enabled = !syncing) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Aggiorna")
             }
@@ -96,11 +124,22 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                 list == null -> Unit
                 list.isEmpty() && syncing -> CenteredBox { CircularProgressIndicator() }
                 list.isEmpty() -> CenteredBox {
-                    Text("Nessun video salvato. Trascina verso il basso per aggiornare.", textAlign = TextAlign.Center)
+                    Text(
+                        if (hideWatched) "Hai visto tutto. Tocca l'occhio in alto per mostrare anche i video visti."
+                        else "Nessun video salvato. Trascina verso il basso per aggiornare.",
+                        textAlign = TextAlign.Center,
+                    )
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(list, key = { it.id }) { video ->
-                        VideoCard(video) { openInYouTube(context, video.id) }
+                        VideoCard(
+                            video,
+                            onClick = { vm.open(context, video) },
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                vm.toggleWatched(video)
+                            },
+                        )
                     }
                     item {
                         Text(
@@ -146,8 +185,13 @@ fun SyncBanner(status: SyncStatus, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun VideoCard(video: VideoEntity, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
+private fun VideoCard(video: VideoEntity, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .alpha(if (video.watched) 0.5f else 1f)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
         Box {
             AsyncImage(
                 model = video.thumbnailUrl,
@@ -156,6 +200,16 @@ private fun VideoCard(video: VideoEntity, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
+            if (video.watched) {
+                Text(
+                    "VISTO",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
             if (video.durationSeconds > 0) {
                 Text(
                     formatDuration(video.durationSeconds),

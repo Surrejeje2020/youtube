@@ -36,7 +36,13 @@ class FeedRepository private constructor(context: Context) {
     val status: StateFlow<SyncStatus> = _status
 
     val channels = db.channels().all()
-    fun latestVideos(limit: Int) = db.videos().latest(limit)
+    fun latestVideos(limit: Int, hideWatched: Boolean) =
+        if (hideWatched) db.videos().latestUnwatched(limit) else db.videos().latest(limit)
+
+    suspend fun setWatched(videoId: String, watched: Boolean) = db.videos().setWatched(videoId, watched)
+
+    val hideWatched = settings.hideWatched
+    suspend fun setHideWatched(hide: Boolean) = settings.setHideWatched(hide)
     val lastSync = settings.lastSync
 
     /**
@@ -102,7 +108,7 @@ class FeedRepository private constructor(context: Context) {
         val known = candidates.chunked(500).flatMap { db.videos().existing(it) }.toSet()
         val missing = candidates.filter { it !in known }
         val details = missing.chunked(50).flatMap { YouTubeApi.videos(key, it) }
-        db.videos().upsert(details.map {
+        db.videos().insertNew(details.map {
             VideoEntity(
                 id = it.id, channelId = it.channelId, channelTitle = it.channelTitle, title = it.title,
                 publishedAt = it.publishedAt.toEpochMilli(), durationSeconds = it.durationSeconds,

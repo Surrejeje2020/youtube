@@ -35,6 +35,15 @@ class SettingsStore(context: Context) {
         p[lastSyncAt]?.let { LastSync(it, p[lastSyncUnits] ?: 0) }
     }
 
+    private val hideWatchedKey = androidx.datastore.preferences.core.booleanPreferencesKey("hide_watched")
+
+    /** Nascondere nella Home i video già visti. */
+    val hideWatched: Flow<Boolean> = store.data.map { it[hideWatchedKey] ?: false }
+
+    suspend fun setHideWatched(hide: Boolean) {
+        store.edit { it[hideWatchedKey] = hide }
+    }
+
     private val subsSyncedAt = longPreferencesKey("subscriptions_synced_at")
 
     /** Quando è stato riletto l'elenco delle iscrizioni l'ultima volta. */
