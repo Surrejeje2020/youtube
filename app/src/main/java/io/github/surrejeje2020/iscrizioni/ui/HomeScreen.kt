@@ -185,7 +185,7 @@ fun SyncBanner(status: SyncStatus, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun VideoCard(video: VideoEntity, onClick: () -> Unit, onLongClick: () -> Unit) {
+fun VideoCard(video: VideoEntity, onClick: () -> Unit, onLongClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)

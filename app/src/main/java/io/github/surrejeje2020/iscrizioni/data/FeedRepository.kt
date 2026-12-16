@@ -40,6 +40,30 @@ class FeedRepository private constructor(context: Context) {
     fun latestVideos(limit: Int, hideWatched: Boolean) =
         if (hideWatched) db.videos().latestUnwatched(limit) else db.videos().latest(limit)
 
+    fun channel(id: String) = db.channels().byId(id)
+    fun videosOfChannel(id: String) = db.videos().ofChannel(id)
+
+    /**
+     * Scarica gli ultimi 50 video lunghi di un canale (1 unità) e i dettagli di quelli nuovi (1 unità ogni 50).
+     * Restituisce null se tutto va bene, altrimenti un messaggio d'errore.
+     */
+    suspend fun syncChannel(channelId: String): String? {
+        val key = SecretStore(ctx).flow(ApiKey.YouTube).first() ?: return "Manca la chiave YouTube."
+        return try {
+            val refs = YouTubeApi.latestLongUploads(key, channelId, 50)
+            refs.maxOfOrNull { it.publishedAt.toEpochMilli() }?.let { db.channels().bumpLastVideo(channelId, it) }
+            val ids = refs.map { it.id }
+            val known = db.videos().existing(ids).toSet()
+            val details = ids.filter { it !in known }.chunked(50).flatMap { YouTubeApi.videos(key, it) }
+            db.videos().insertNew(details.map { it.toEntity() })
+            null
+        } catch (e: YouTubeException) {
+            e.message ?: "Errore YouTube."
+        } catch (e: java.io.IOException) {
+            "Nessuna connessione: mostro i video salvati."
+        }
+    }
+
     suspend fun setWatched(videoId: String, watched: Boolean) = db.videos().setWatched(videoId, watched)
 
     val hideWatched = settings.hideWatched
@@ -109,14 +133,13 @@ class FeedRepository private constructor(context: Context) {
         val known = candidates.chunked(500).flatMap { db.videos().existing(it) }.toSet()
         val missing = candidates.filter { it !in known }
         val details = missing.chunked(50).flatMap { YouTubeApi.videos(key, it) }
-        db.videos().insertNew(details.map {
-            VideoEntity(
-                id = it.id, channelId = it.channelId, channelTitle = it.channelTitle, title = it.title,
-                publishedAt = it.publishedAt.toEpochMilli(), durationSeconds = it.durationSeconds,
-                thumbnailUrl = it.thumbnailUrl,
-            )
-        })
+        db.videos().insertNew(details.map { it.toEntity() })
     }
+
+    private fun YouTubeApi.Video.toEntity() = VideoEntity(
+        id = id, channelId = channelId, channelTitle = channelTitle, title = title,
+        publishedAt = publishedAt.toEpochMilli(), durationSeconds = durationSeconds, thumbnailUrl = thumbnailUrl,
+    )
 
     companion object {
         const val FEED_SIZE = 50

@@ -1,5 +1,7 @@
 package io.github.surrejeje2020.iscrizioni.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,6 +73,12 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
     val all by vm.repo.channelsWithStats.collectAsState(initial = null)
     var sort by rememberSaveable { mutableStateOf(ChannelSort.UltimoVideo) }
     var query by rememberSaveable { mutableStateOf("") }
+    var openChannel by rememberSaveable { mutableStateOf<String?>(null) }
+    openChannel?.let { id ->
+        BackHandler { openChannel = null }
+        ChannelDetailScreen(id, vm, onBack = { openChannel = null })
+        return
+    }
     val channels = remember(all, sort, query) {
         all?.filter { query.isBlank() || it.channel.title.contains(query.trim(), ignoreCase = true) }?.sortedBy(sort)
     }
@@ -132,17 +140,17 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                 )
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(list, key = { it.channel.id }) { item -> ChannelRow(item) }
+                items(list, key = { it.channel.id }) { item -> ChannelRow(item) { openChannel = item.channel.id } }
             }
         }
     }
 }
 
 @Composable
-private fun ChannelRow(item: ChannelWithStats) {
+private fun ChannelRow(item: ChannelWithStats, onClick: () -> Unit) {
     val ch = item.channel
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(

@@ -64,6 +64,9 @@ interface ChannelDao {
     @Query("SELECT * FROM channels")
     suspend fun allNow(): List<ChannelEntity>
 
+    @Query("SELECT * FROM channels WHERE id = :id")
+    fun byId(id: String): Flow<ChannelEntity?>
+
     @Upsert
     suspend fun upsert(channels: List<ChannelEntity>)
 
@@ -78,6 +81,9 @@ interface ChannelDao {
 interface VideoDao {
     @Query("SELECT * FROM videos ORDER BY publishedAt DESC LIMIT :limit")
     fun latest(limit: Int): Flow<List<VideoEntity>>
+
+    @Query("SELECT * FROM videos WHERE channelId = :channelId ORDER BY publishedAt DESC")
+    fun ofChannel(channelId: String): Flow<List<VideoEntity>>
 
     @Query("SELECT * FROM videos WHERE watched = 0 ORDER BY publishedAt DESC LIMIT :limit")
     fun latestUnwatched(limit: Int): Flow<List<VideoEntity>>
