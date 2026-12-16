@@ -31,7 +31,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.surrejeje2020.iscrizioni.data.ApiKey
+import io.github.surrejeje2020.iscrizioni.data.KeyTester
 import io.github.surrejeje2020.iscrizioni.data.SecretStore
+import io.github.surrejeje2020.iscrizioni.data.TestResult
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import kotlinx.coroutines.launch
 
 @Composable
@@ -52,6 +56,8 @@ private fun ApiKeyField(store: SecretStore, key: ApiKey, label: String) {
     var text by remember { mutableStateOf("") }
     var edited by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<TestResult?>(null) }
 
     LaunchedEffect(saved) {
         if (!edited && saved != LOADING) text = saved ?: ""
@@ -69,7 +75,7 @@ private fun ApiKeyField(store: SecretStore, key: ApiKey, label: String) {
 
     OutlinedTextField(
         value = text,
-        onValueChange = { text = it; edited = true },
+        onValueChange = { text = it; edited = true; result = null },
         label = { Text(label) },
         singleLine = true,
         enabled = loaded,
@@ -92,11 +98,31 @@ private fun ApiKeyField(store: SecretStore, key: ApiKey, label: String) {
             onClick = { scope.launch { store.save(key, text); edited = false } },
             enabled = dirty,
         ) { Text("Salva") }
+        // "Prova" usa la chiave salvata, quindi si attiva solo se non ci sono modifiche in sospeso.
+        OutlinedButton(
+            onClick = {
+                testing = true
+                result = null
+                scope.launch {
+                    result = KeyTester.test(key, savedValue)
+                    testing = false
+                }
+            },
+            enabled = savedValue.isNotEmpty() && !dirty && !testing,
+        ) { Text(if (testing) "Provo…" else "Prova") }
         if (savedValue.isNotEmpty()) {
-            TextButton(onClick = { scope.launch { store.save(key, ""); text = ""; edited = false } }) {
+            TextButton(onClick = { scope.launch { store.save(key, ""); text = ""; edited = false; result = null } }) {
                 Text("Cancella")
             }
         }
+    }
+    result?.let {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (it.ok) "✓ ${it.message}" else "✗ ${it.message}",
+            color = if (it.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
