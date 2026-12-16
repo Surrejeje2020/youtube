@@ -70,6 +70,7 @@ fun AppRoot() {
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 Tab.Impostazioni -> SettingsScreen()
+                Tab.Canali -> ChannelsScreen()
                 else -> ComingSoon(tab)
             }
         }

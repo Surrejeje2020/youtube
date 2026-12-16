@@ -92,7 +92,7 @@ fun GoogleAccountSection() {
     } else {
         Text("Collegato come ${current.email ?: "account Google"}", style = MaterialTheme.typography.bodyLarge)
         Text(
-            current.channelTitle?.let { "Canale YouTube: $it" } ?: "Questo account non ha un canale YouTube.",
+            current.channelTitle?.let { "Canale YouTube: $it" } ?: "Nessun canale YouTube personale su questo account: le iscrizioni si controllano nella scheda Canali.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(8.dp))
