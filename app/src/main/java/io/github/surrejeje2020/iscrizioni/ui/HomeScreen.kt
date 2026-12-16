@@ -21,17 +21,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.collectAsState
+import io.github.surrejeje2020.iscrizioni.data.FeedRepository
+import io.github.surrejeje2020.iscrizioni.data.SyncStatus
+import io.github.surrejeje2020.iscrizioni.db.VideoEntity
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,127 +48,60 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-import io.github.surrejeje2020.iscrizioni.data.ApiKey
-import io.github.surrejeje2020.iscrizioni.data.QuotaTracker
-import io.github.surrejeje2020.iscrizioni.data.SecretStore
-import io.github.surrejeje2020.iscrizioni.data.SettingsStore
-import io.github.surrejeje2020.iscrizioni.data.YouTubeApi
-import io.github.surrejeje2020.iscrizioni.data.YouTubeException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.time.Duration
 import java.time.Instant
 
-sealed interface FeedState {
-    data class Loading(val progress: String) : FeedState
-    data object NotConfigured : FeedState
-    data class Error(val message: String) : FeedState
-    data class Loaded(val videos: List<YouTubeApi.Video>, val channels: Int, val quotaUnits: Int) : FeedState
-}
-
-/** Prototipo: niente database, si ricarica a ogni apertura dell'app. */
+/** Collega le schermate al repository e avvia una sincronizzazione all'apertura dell'app. */
 class FeedViewModel(app: Application) : AndroidViewModel(app) {
-    var state by mutableStateOf<FeedState>(FeedState.Loading("Carico…"))
-        private set
-    private var loadedOnce = false
+    val repo = FeedRepository.get(app)
 
-    fun loadIfNeeded() {
-        if (!loadedOnce) refresh()
+    init {
+        refresh()
     }
 
     fun refresh() {
-        loadedOnce = true
-        state = FeedState.Loading("Carico le iscrizioni…")
-        viewModelScope.launch {
-            val ctx = getApplication<Application>()
-            val channel = SettingsStore(ctx).myChannel.first()
-            val key = SecretStore(ctx).flow(ApiKey.YouTube).first()
-            if (channel == null || key == null) {
-                state = FeedState.NotConfigured
-                loadedOnce = false
-                return@launch
-            }
-            state = try {
-                val before = QuotaTracker.sessionUnits
-                val (videos, channels) = loadFeed(key, channel.id)
-                FeedState.Loaded(videos, channels, QuotaTracker.sessionUnits - before)
-            } catch (e: YouTubeException) {
-                FeedState.Error(e.message ?: "Errore YouTube.")
-            } catch (e: java.io.IOException) {
-                FeedState.Error("Nessuna connessione: controlla la rete e riprova.")
-            } catch (e: Exception) {
-                FeedState.Error(e.message ?: e.javaClass.simpleName)
-            }
-        }
-    }
-
-    private suspend fun loadFeed(key: String, myChannelId: String): Pair<List<YouTubeApi.Video>, Int> = coroutineScope {
-        val subs = YouTubeApi.subscriptions(key, myChannelId)
-        // Ultimi video lunghi di ogni canale, 8 richieste alla volta.
-        val gate = Semaphore(8)
-        var done = 0
-        val refs = subs.map { sub ->
-            async {
-                gate.withPermit {
-                    YouTubeApi.latestLongUploads(key, sub.channelId).also {
-                        done++
-                        state = FeedState.Loading("Leggo i canali: $done di ${subs.size}")
-                    }
-                }
-            }
-        }.awaitAll().flatten()
-        val newest = refs.sortedByDescending { it.publishedAt }.distinctBy { it.id }.take(FEED_SIZE)
-        YouTubeApi.videos(key, newest.map { it.id }).sortedByDescending { it.publishedAt } to subs.size
-    }
-
-    companion object {
-        const val FEED_SIZE = 50
+        viewModelScope.launch { repo.sync() }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(vm: FeedViewModel = viewModel()) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { vm.loadIfNeeded() }
+    val videos by vm.repo.latestVideos(FeedRepository.FEED_SIZE).collectAsState(initial = null)
+    val status by vm.repo.status.collectAsState()
+    val lastSync by vm.repo.lastSync.collectAsState(initial = null)
+    val syncing = status is SyncStatus.Running
+
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Home", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = vm::refresh, enabled = vm.state !is FeedState.Loading) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Ricarica")
+            IconButton(onClick = vm::refresh, enabled = !syncing) {
+                Icon(Icons.Outlined.Refresh, contentDescription = "Aggiorna")
             }
         }
-        when (val s = vm.state) {
-            is FeedState.Loading -> CenteredBox {
-                CircularProgressIndicator()
-                Spacer(Modifier.height(12.dp))
-                Text(s.progress)
-            }
-            FeedState.NotConfigured -> CenteredBox {
-                Text("In Impostazioni salva la chiave YouTube e il tuo canale per vedere i video.", textAlign = TextAlign.Center)
-            }
-            is FeedState.Error -> CenteredBox {
-                Text(s.message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = vm::refresh) { Text("Riprova") }
-            }
-            is FeedState.Loaded -> if (s.videos.isEmpty()) {
-                CenteredBox { Text("Nessun video trovato.", textAlign = TextAlign.Center) }
-            } else {
-                LazyColumn(Modifier.fillMaxSize()) {
-                    items(s.videos, key = { it.id }) { video ->
+        SyncBanner(status, onRetry = vm::refresh)
+        PullToRefreshBox(isRefreshing = syncing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
+            val list = videos
+            when {
+                list == null -> Unit
+                list.isEmpty() && syncing -> CenteredBox { CircularProgressIndicator() }
+                list.isEmpty() -> CenteredBox {
+                    Text("Nessun video salvato. Trascina verso il basso per aggiornare.", textAlign = TextAlign.Center)
+                }
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(list, key = { it.id }) { video ->
                         VideoCard(video) { openInYouTube(context, video.id) }
                     }
                     item {
                         Text(
-                            "${s.videos.size} video da ${s.channels} canali · questo caricamento: ${s.quotaUnits} unità di quota",
+                            lastSync?.let {
+                                "Aggiornato ${timeAgo(Instant.ofEpochMilli(it.at))} · ultimo aggiornamento: ${it.units} unità di quota"
+                            } ?: "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -178,8 +114,34 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
     }
 }
 
+/** Riga sotto il titolo: avanzamento della sincronizzazione o errore. */
 @Composable
-private fun VideoCard(video: YouTubeApi.Video, onClick: () -> Unit) {
+fun SyncBanner(status: SyncStatus, onRetry: () -> Unit) {
+    when (status) {
+        is SyncStatus.Running -> Text(
+            status.progress,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        is SyncStatus.Failed -> Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                status.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRetry) { Text("Riprova") }
+        }
+        SyncStatus.Idle -> Unit
+    }
+}
+
+@Composable
+private fun VideoCard(video: VideoEntity, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Box {
             AsyncImage(
@@ -203,7 +165,7 @@ private fun VideoCard(video: YouTubeApi.Video, onClick: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(video.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
-            "${video.channelTitle} · ${timeAgo(video.publishedAt)}",
+            "${video.channelTitle} · ${timeAgo(Instant.ofEpochMilli(video.publishedAt))}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +23,20 @@ class SettingsStore(context: Context) {
     /** Il canale di cui leggere le iscrizioni (per esempio un account brand). */
     val myChannel: Flow<YouTubeApi.Channel?> = store.data.map { p ->
         p[channelId]?.let { YouTubeApi.Channel(it, p[channelTitle].orEmpty()) }
+    }
+
+    private val lastSyncAt = longPreferencesKey("last_sync_at")
+    private val lastSyncUnits = intPreferencesKey("last_sync_units")
+
+    /** Ultima sincronizzazione riuscita: quando e quante unità di quota ha usato. */
+    data class LastSync(val at: Long, val units: Int)
+
+    val lastSync: Flow<LastSync?> = store.data.map { p ->
+        p[lastSyncAt]?.let { LastSync(it, p[lastSyncUnits] ?: 0) }
+    }
+
+    suspend fun setLastSync(at: Long, units: Int) {
+        store.edit { p -> p[lastSyncAt] = at; p[lastSyncUnits] = units }
     }
 
     suspend fun setMyChannel(channel: YouTubeApi.Channel?) {
