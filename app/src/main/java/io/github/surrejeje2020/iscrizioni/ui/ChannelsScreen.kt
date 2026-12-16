@@ -1,6 +1,17 @@
 package io.github.surrejeje2020.iscrizioni.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,10 +46,34 @@ import io.github.surrejeje2020.iscrizioni.db.ChannelWithStats
 import androidx.compose.material3.Badge
 import java.time.Instant
 
+/** Ordinamenti dell'elenco dei canali. */
+enum class ChannelSort(val label: String) {
+    UltimoVideo("Ultimo video"),
+    Nome("Nome"),
+    Silenziosi("Silenziosi da più tempo"),
+    NonVisti("Più non visti"),
+}
+
+private fun List<ChannelWithStats>.sortedBy(sort: ChannelSort): List<ChannelWithStats> {
+    val byName = compareBy<ChannelWithStats> { it.channel.title.lowercase() }
+    return when (sort) {
+        ChannelSort.UltimoVideo -> sortedWith(compareByDescending<ChannelWithStats> { it.channel.lastVideoAt ?: Long.MIN_VALUE }.then(byName))
+        ChannelSort.Nome -> sortedWith(byName)
+        // Prima chi non ha video lunghi, poi chi tace da più tempo.
+        ChannelSort.Silenziosi -> sortedWith(compareBy<ChannelWithStats> { it.channel.lastVideoAt ?: Long.MIN_VALUE }.then(byName))
+        ChannelSort.NonVisti -> sortedWith(compareByDescending<ChannelWithStats> { it.unwatched }.then(byName))
+    }
+}
+
 /** Le iscrizioni salvate sul telefono (stessa sincronizzazione della Home). */
 @Composable
 fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
-    val channels by vm.repo.channelsWithStats.collectAsState(initial = null)
+    val all by vm.repo.channelsWithStats.collectAsState(initial = null)
+    var sort by rememberSaveable { mutableStateOf(ChannelSort.UltimoVideo) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val channels = remember(all, sort, query) {
+        all?.filter { query.isBlank() || it.channel.title.contains(query.trim(), ignoreCase = true) }?.sortedBy(sort)
+    }
     val status by vm.repo.status.collectAsState()
     val syncing = status is SyncStatus.Running
 
@@ -49,13 +84,40 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Canali", style = MaterialTheme.typography.headlineMedium)
-                channels?.let { Text("${it.size} iscrizioni", style = MaterialTheme.typography.bodyMedium) }
+                all?.let {
+                    val shown = channels?.size ?: 0
+                    Text(
+                        if (query.isBlank()) "${it.size} iscrizioni" else "$shown di ${it.size} iscrizioni",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
             IconButton(onClick = vm::refreshSubscriptions, enabled = !syncing) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Aggiorna")
             }
         }
         SyncBanner(status, onRetry = vm::refreshSubscriptions)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Cerca un canale") },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Cancella")
+                }
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ChannelSort.entries.forEach { s ->
+                FilterChip(selected = sort == s, onClick = { sort = s }, label = { Text(s.label) })
+            }
+        }
         val list = channels
         when {
             list == null -> Unit
@@ -63,7 +125,11 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                 CircularProgressIndicator()
             }
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                Text("Nessuna iscrizione salvata. Premi Aggiorna.", textAlign = TextAlign.Center)
+                Text(
+                    if (query.isNotBlank()) "Nessun canale contiene \"${query.trim()}\"."
+                    else "Nessuna iscrizione salvata. Premi Aggiorna.",
+                    textAlign = TextAlign.Center,
+                )
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.channel.id }) { item -> ChannelRow(item) }
