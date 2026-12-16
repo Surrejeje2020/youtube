@@ -63,6 +63,11 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         viewModelScope.launch { repo.sync() }
     }
+
+    /** Dalla scheda Canali: rilegge anche l'elenco delle iscrizioni. */
+    fun refreshSubscriptions() {
+        viewModelScope.launch { repo.sync(forceSubscriptions = true) }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -35,6 +35,15 @@ class SettingsStore(context: Context) {
         p[lastSyncAt]?.let { LastSync(it, p[lastSyncUnits] ?: 0) }
     }
 
+    private val subsSyncedAt = longPreferencesKey("subscriptions_synced_at")
+
+    /** Quando è stato riletto l'elenco delle iscrizioni l'ultima volta. */
+    val subscriptionsSyncedAt: Flow<Long?> = store.data.map { it[subsSyncedAt] }
+
+    suspend fun setSubscriptionsSyncedAt(at: Long) {
+        store.edit { it[subsSyncedAt] = at }
+    }
+
     suspend fun setLastSync(at: Long, units: Int) {
         store.edit { p -> p[lastSyncAt] = at; p[lastSyncUnits] = units }
     }

@@ -39,8 +39,11 @@ class FeedRepository private constructor(context: Context) {
     fun latestVideos(limit: Int) = db.videos().latest(limit)
     val lastSync = settings.lastSync
 
-    /** Sincronizza con YouTube. Se una sincronizzazione è già in corso, non ne parte un'altra. */
-    suspend fun sync() {
+    /**
+     * Sincronizza con YouTube. Se una sincronizzazione è già in corso, non ne parte un'altra.
+     * L'elenco delle iscrizioni si rilegge al massimo una volta al giorno, salvo forceSubscriptions.
+     */
+    suspend fun sync(forceSubscriptions: Boolean = false) {
         if (mutex.isLocked) return
         mutex.withLock {
             val key = SecretStore(ctx).flow(ApiKey.YouTube).first()
@@ -52,7 +55,7 @@ class FeedRepository private constructor(context: Context) {
             val before = QuotaTracker.sessionUnits
             _status.value = SyncStatus.Running("Leggo le iscrizioni…")
             try {
-                syncWith(key, me.id)
+                syncWith(key, me.id, forceSubscriptions)
                 settings.setLastSync(System.currentTimeMillis(), QuotaTracker.sessionUnits - before)
                 _status.value = SyncStatus.Idle
             } catch (e: YouTubeException) {
@@ -65,20 +68,27 @@ class FeedRepository private constructor(context: Context) {
         }
     }
 
-    private suspend fun syncWith(key: String, myChannelId: String) = coroutineScope {
-        val subs = YouTubeApi.subscriptions(key, myChannelId)
-        db.replaceSubscriptions(subs.map { ChannelEntity(it.channelId, it.title, it.avatarUrl) })
+    private suspend fun syncWith(key: String, myChannelId: String, forceSubscriptions: Boolean) = coroutineScope {
+        val now = System.currentTimeMillis()
+        val subsAge = settings.subscriptionsSyncedAt.first()?.let { now - it }
+        var subs = db.channels().allNow()
+        if (forceSubscriptions || subs.isEmpty() || subsAge == null || subsAge > SUBSCRIPTIONS_MAX_AGE_MS) {
+            val fresh = YouTubeApi.subscriptions(key, myChannelId)
+            db.replaceSubscriptions(fresh.map { ChannelEntity(it.channelId, it.title, it.avatarUrl) })
+            settings.setSubscriptionsSyncedAt(now)
+            subs = db.channels().allNow()
+        }
 
         val gate = Semaphore(8)
         var done = 0
         val perChannel = subs.map { sub ->
             async {
                 gate.withPermit {
-                    YouTubeApi.latestLongUploads(key, sub.channelId).also {
+                    YouTubeApi.latestLongUploads(key, sub.id).also {
                         done++
                         _status.value = SyncStatus.Running("Leggo i canali: $done di ${subs.size}")
                     }
-                }.let { sub.channelId to it }
+                }.let { sub.id to it }
             }
         }.awaitAll()
 
@@ -86,9 +96,12 @@ class FeedRepository private constructor(context: Context) {
             refs.maxOfOrNull { it.publishedAt.toEpochMilli() }?.let { db.channels().bumpLastVideo(channelId, it) }
         }
 
-        val newest = perChannel.flatMap { it.second }.sortedByDescending { it.publishedAt }
-            .distinctBy { it.id }.take(FEED_SIZE)
-        val details = newest.map { it.id }.chunked(50).flatMap { YouTubeApi.videos(key, it) }
+        // Dettagli (videos.list) solo per i video recenti che il database non ha ancora.
+        val candidates = perChannel.flatMap { it.second }.sortedByDescending { it.publishedAt }
+            .distinctBy { it.id }.take(FEED_SIZE * 2).map { it.id }
+        val known = candidates.chunked(500).flatMap { db.videos().existing(it) }.toSet()
+        val missing = candidates.filter { it !in known }
+        val details = missing.chunked(50).flatMap { YouTubeApi.videos(key, it) }
         db.videos().upsert(details.map {
             VideoEntity(
                 id = it.id, channelId = it.channelId, channelTitle = it.channelTitle, title = it.title,
@@ -100,6 +113,7 @@ class FeedRepository private constructor(context: Context) {
 
     companion object {
         const val FEED_SIZE = 50
+        private const val SUBSCRIPTIONS_MAX_AGE_MS = 24L * 60 * 60 * 1000
 
         @Volatile private var instance: FeedRepository? = null
         fun get(context: Context): FeedRepository = instance ?: synchronized(this) {

@@ -48,11 +48,11 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                 Text("Canali", style = MaterialTheme.typography.headlineMedium)
                 channels?.let { Text("${it.size} iscrizioni", style = MaterialTheme.typography.bodyMedium) }
             }
-            IconButton(onClick = vm::refresh, enabled = !syncing) {
+            IconButton(onClick = vm::refreshSubscriptions, enabled = !syncing) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Aggiorna")
             }
         }
-        SyncBanner(status, onRetry = vm::refresh)
+        SyncBanner(status, onRetry = vm::refreshSubscriptions)
         val list = channels
         when {
             list == null -> Unit
