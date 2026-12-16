@@ -37,12 +37,12 @@ jobs:
           fi
 
       - name: Componenti Android SDK
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+        run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" 2>&1 | tee -a "$RUNNER_TEMP/ci.log" > /dev/null
 
       # Push su un branch: solo controllo che compili.
       - name: Build di controllo (debug)
         if: steps.kind.outputs.tag == ''
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --console=plain 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       # Commit di release: APK firmato, tag e release GitHub.
       - name: Keystore dai segreti
@@ -63,7 +63,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: iscrizioni
           KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: ./gradlew assembleRelease --console=plain 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       - name: Pubblica la release
         if: steps.kind.outputs.tag != ''
@@ -76,5 +76,18 @@ jobs:
           APK="iscrizioni-vc${CODE}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK"
           gh release create "$TAG" "$APK" --target "$GITHUB_SHA" \
-            --title "Build $CODE ($NAME) · $TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest
+            --title "Build $CODE ($NAME) · $TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest \
+            2>&1 | tee -a "$RUNNER_TEMP/ci.log"
           rm -f "$RUNNER_TEMP/release.jks"
+
+      # Se qualcosa fallisce, le ultime righe del log diventano un'annotazione leggibile via API
+      # (dall'ambiente cloud di Claude Code i log di Actions non sono accessibili).
+      - name: Riepilogo errore
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/ci.log" ]; then
+            grep -vE '^\s*$' "$RUNNER_TEMP/ci.log" | tail -n 40 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' > "$RUNNER_TEMP/tail.txt"
+            echo "::error title=Ultime righe del log::$(cat "$RUNNER_TEMP/tail.txt")"
+          else
+            echo "::error title=Ultime righe del log::nessun log: il fallimento è avvenuto prima della build"
+          fi
