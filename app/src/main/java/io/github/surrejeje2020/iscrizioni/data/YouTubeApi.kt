@@ -6,9 +6,11 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.time.Duration
+import java.time.Instant
 
 /** Errore della YouTube Data API con un messaggio leggibile. */
-class YouTubeException(message: String) : Exception(message)
+class YouTubeException(message: String, val notFound: Boolean = false) : Exception(message)
 
 /**
  * YouTube Data API v3 con la sola chiave API: legge solo dati pubblici.
@@ -63,6 +65,67 @@ object YouTubeApi {
         return out.sortedBy { it.title.lowercase() }
     }
 
+    /** Un video con i dettagli che servono alla Home. */
+    data class Video(
+        val id: String,
+        val title: String,
+        val channelId: String,
+        val channelTitle: String,
+        val publishedAt: Instant,
+        val durationSeconds: Long,
+        val thumbnailUrl: String?,
+    )
+
+    /** Riferimento a un video in una playlist, con la data di pubblicazione. */
+    data class VideoRef(val id: String, val publishedAt: Instant)
+
+    /**
+     * Ultimi video lunghi di un canale dalla playlist "UULF" (stesso suffisso dell'ID canale):
+     * dovrebbe escludere gli Shorts. playlistItems.list costa 1 unità.
+     * Se il canale non ha video lunghi la playlist non esiste: lista vuota.
+     */
+    suspend fun latestLongUploads(apiKey: String, channelId: String, max: Int = 5): List<VideoRef> {
+        val playlist = "UULF" + channelId.removePrefix("UC")
+        val json = try {
+            get("$BASE/playlistItems?part=contentDetails&playlistId=$playlist&maxResults=$max", apiKey)
+        } catch (e: YouTubeException) {
+            if (e.notFound) return emptyList() else throw e
+        }
+        val items = json.optJSONArray("items") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { i ->
+            val cd = items.optJSONObject(i)?.optJSONObject("contentDetails") ?: return@mapNotNull null
+            val id = cd.optString("videoId").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val at = runCatching { Instant.parse(cd.optString("videoPublishedAt")) }.getOrNull() ?: return@mapNotNull null
+            VideoRef(id, at)
+        }
+    }
+
+    /** Dettagli di fino a 50 video in una chiamata (videos.list, 1 unità). */
+    suspend fun videos(apiKey: String, ids: List<String>): List<Video> {
+        if (ids.isEmpty()) return emptyList()
+        require(ids.size <= 50)
+        val json = get("$BASE/videos?part=snippet,contentDetails&id=${ids.joinToString(",")}", apiKey)
+        val items = json.optJSONArray("items") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { i ->
+            val item = items.optJSONObject(i) ?: return@mapNotNull null
+            val sn = item.optJSONObject("snippet") ?: return@mapNotNull null
+            if (sn.optString("liveBroadcastContent") == "upcoming") return@mapNotNull null // prime e live future
+            val thumbs = sn.optJSONObject("thumbnails")
+            val thumb = (thumbs?.optJSONObject("high") ?: thumbs?.optJSONObject("medium"))?.optString("url")
+            Video(
+                id = item.getString("id"),
+                title = sn.optString("title"),
+                channelId = sn.optString("channelId"),
+                channelTitle = sn.optString("channelTitle"),
+                publishedAt = runCatching { Instant.parse(sn.optString("publishedAt")) }.getOrDefault(Instant.EPOCH),
+                durationSeconds = runCatching {
+                    Duration.parse(item.optJSONObject("contentDetails")?.optString("duration")).seconds
+                }.getOrDefault(0),
+                thumbnailUrl = thumb?.takeIf { it.isNotEmpty() },
+            )
+        }
+    }
+
     suspend fun get(url: String, apiKey: String): JSONObject = withContext(Dispatchers.IO) {
         val conn = URL("$url&key=" + URLEncoder.encode(apiKey, "UTF-8")).openConnection() as HttpURLConnection
         try {
@@ -71,7 +134,7 @@ object YouTubeApi {
             val code = conn.responseCode
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code !in 200..299) throw YouTubeException(describeError(code, body))
+            if (code !in 200..299) throw YouTubeException(describeError(code, body), notFound = code == 404)
             JSONObject(body)
         } finally {
             conn.disconnect()

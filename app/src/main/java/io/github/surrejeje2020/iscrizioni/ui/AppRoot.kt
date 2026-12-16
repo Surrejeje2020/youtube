@@ -71,6 +71,7 @@ fun AppRoot() {
             when (tab) {
                 Tab.Impostazioni -> SettingsScreen()
                 Tab.Canali -> ChannelsScreen()
+                Tab.Home -> HomeScreen()
                 else -> ComingSoon(tab)
             }
         }
