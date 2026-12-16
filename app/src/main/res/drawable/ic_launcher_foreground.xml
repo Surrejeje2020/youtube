@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Lista di tre righe con un triangolo "play": icona provvisoria. -->
+    <path android:fillColor="#FFFFFF" android:pathData="M34,38h28v5h-28z M34,51.5h28v5h-28z M34,65h20v5h-20z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M66,48l12,8l-12,8z" />
+</vector>
