@@ -54,6 +54,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
@@ -70,9 +71,17 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.sync() }
     }
 
+    private val settings = io.github.surrejeje2020.iscrizioni.data.SettingsStore(app)
+
     fun open(context: Context, video: VideoEntity) {
-        viewModelScope.launch { repo.setWatched(video.id, true) }
-        openInYouTube(context, video.id)
+        viewModelScope.launch {
+            repo.setWatched(video.id, true)
+            if (settings.inAppPlayer.first()) {
+                PlayerActivity.start(context, video.id)
+            } else {
+                openInYouTube(context, video.id)
+            }
+        }
     }
 
     fun toggleWatched(video: VideoEntity) {

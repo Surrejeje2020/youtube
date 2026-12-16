@@ -53,6 +53,15 @@ class SettingsStore(context: Context) {
         store.edit { it[subsSyncedAt] = at }
     }
 
+    private val inAppPlayerKey = androidx.datastore.preferences.core.booleanPreferencesKey("in_app_player")
+
+    /** Esperimento Fase 8: aprire i video nel player ufficiale incorporato invece che nell'app YouTube. */
+    val inAppPlayer: Flow<Boolean> = store.data.map { it[inAppPlayerKey] ?: false }
+
+    suspend fun setInAppPlayer(on: Boolean) {
+        store.edit { it[inAppPlayerKey] = on }
+    }
+
     private val allSeenAtKey = longPreferencesKey("all_seen_at")
 
     /** L'ultima volta che l'utente ha toccato "segna tutto come visto" in Novità. */
