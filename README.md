@@ -10,8 +10,9 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 1. Scheletro e aggiornamento in-app | completata e verificata (build 1 e 2) |
 | 2. Impostazioni e chiavi | completata e verificata (build 3–5) |
 | 3. Iscrizioni (senza login, vedi Decisioni) | completata e verificata (build 6–8) |
-| 4. Feed senza Shorts | da fare |
-| 5–12 | da fare |
+| 4. Feed senza Shorts | completata e verificata (build 9–10) |
+| 5. Cache locale, sincronizzazione e "visto" | da fare |
+| 6–12 | da fare |
 
 ## Decisioni prese
 
@@ -24,6 +25,9 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 - **Chiavi API:** cifrate con AES-GCM e una chiave dell'Android Keystore, salvate con DataStore. Backup automatico di Android disattivato.
 - **Prova delle chiavi:** YouTube con channels.list su un canale noto (1 unità); Anthropic con una richiesta Messages da pochi token.
 - **Niente login Google (Fase 3):** le iscrizioni stanno sull'account brand del canale, e l'autorizzazione di Android vede solo l'account personale, senza canale. Si leggono quindi con la sola chiave API: `subscriptions.list` con `channelId`, che richiede iscrizioni pubbliche (youtube.com/account_privacy). Così non c'è neanche il problema dei token OAuth che scadono dopo 7 giorni. Il client OAuth Android creato in Google Cloud non è usato.
+- **Shorts (Fase 4):** la Home legge la playlist `UULF` + suffisso dell'ID canale, che contiene solo i video lunghi. Verificato con "Verifica Shorts" (confronto con la playlist degli Shorts `UUSH`): nessuno Short trovato, quindi il filtro per durata non serve.
+- **Quota:** ogni chiamata dell'app costa 1 unità. Il conteggio stimato è in Impostazioni → Diagnostica.
+- **Riproduzione:** il tap apre il video nell'app YouTube (per mantenere Premium). Il player dentro l'app è l'esperimento della Fase 8.
 - **Repository pubblico:** non contiene segreti. Le chiavi API staranno solo nelle impostazioni dell'app.
 
 ## Come si compila
