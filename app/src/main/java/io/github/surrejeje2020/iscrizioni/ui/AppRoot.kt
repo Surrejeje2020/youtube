@@ -14,7 +14,11 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Subscriptions
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -51,8 +55,9 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun AppRoot() {
+fun AppRoot(vm: FeedViewModel = viewModel()) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    val unwatched by vm.repo.unwatchedCount.collectAsState(initial = 0)
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -60,7 +65,15 @@ fun AppRoot() {
                     NavigationBarItem(
                         selected = tab == t,
                         onClick = { tab = t },
-                        icon = { Icon(t.icon, contentDescription = null) },
+                        icon = {
+                            if (t == Tab.Novita && unwatched > 0) {
+                                BadgedBox(badge = { Badge { Text(if (unwatched > 99) "99+" else "$unwatched") } }) {
+                                    Icon(t.icon, contentDescription = null)
+                                }
+                            } else {
+                                Icon(t.icon, contentDescription = null)
+                            }
+                        },
                         label = { Text(t.label, maxLines = 1) },
                     )
                 }
@@ -72,6 +85,7 @@ fun AppRoot() {
                 Tab.Impostazioni -> SettingsScreen()
                 Tab.Canali -> ChannelsScreen()
                 Tab.Home -> HomeScreen()
+                Tab.Novita -> NovitaScreen()
                 else -> ComingSoon(tab)
             }
         }

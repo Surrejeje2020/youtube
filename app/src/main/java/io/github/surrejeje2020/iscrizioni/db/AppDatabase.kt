@@ -88,6 +88,13 @@ interface VideoDao {
     @Query("SELECT * FROM videos WHERE watched = 0 ORDER BY publishedAt DESC LIMIT :limit")
     fun latestUnwatched(limit: Int): Flow<List<VideoEntity>>
 
+    /** Tutti i video non visti, dal più recente: la scheda Novità. */
+    @Query("SELECT * FROM videos WHERE watched = 0 ORDER BY publishedAt DESC")
+    fun unwatched(): Flow<List<VideoEntity>>
+
+    @Query("SELECT COUNT(*) FROM videos WHERE watched = 0")
+    fun unwatchedCount(): Flow<Int>
+
     @Query("UPDATE videos SET watched = :watched WHERE id = :id")
     suspend fun setWatched(id: String, watched: Boolean)
 

@@ -12,8 +12,9 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 3. Iscrizioni (senza login, vedi Decisioni) | completata e verificata (build 6–8) |
 | 4. Feed senza Shorts | completata e verificata (build 9–10) |
 | 5. Cache locale, sincronizzazione e "visto" | completata e verificata (build 11–13) |
-| 6. Schermata Canali | da fare |
-| 7–12 | da fare |
+| 6. Schermata Canali | completata e verificata (build 14–16) |
+| 7. Novità in stile podcast | in corso (build 17: elenco per giorno e badge) |
+| 8–12 | da fare |
 
 ## Decisioni prese
 

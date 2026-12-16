@@ -40,6 +40,9 @@ class FeedRepository private constructor(context: Context) {
     fun latestVideos(limit: Int, hideWatched: Boolean) =
         if (hideWatched) db.videos().latestUnwatched(limit) else db.videos().latest(limit)
 
+    val unwatched = db.videos().unwatched()
+    val unwatchedCount = db.videos().unwatchedCount()
+
     fun channel(id: String) = db.channels().byId(id)
     fun videosOfChannel(id: String) = db.videos().ofChannel(id)
 
