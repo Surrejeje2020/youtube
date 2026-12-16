@@ -13,7 +13,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 4. Feed senza Shorts | completata e verificata (build 9–10) |
 | 5. Cache locale, sincronizzazione e "visto" | completata e verificata (build 11–13) |
 | 6. Schermata Canali | completata e verificata (build 14–16) |
-| 7. Novità in stile podcast | in corso (build 17: elenco per giorno e badge) |
+| 7. Novità in stile podcast | in corso (build 17: elenco per giorno e badge, verificata; build 18: segna tutto come visto e swipe) |
 | 8–12 | da fare |
 
 ## Decisioni prese
@@ -33,6 +33,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 - **Stato "visto":** colonna `watched` (migrazione Room 1→2). La sincronizzazione inserisce solo video nuovi (`OnConflictStrategy.IGNORE`) per non azzerarlo.
 - **Riproduzione:** il tap apre il video nell'app YouTube (per mantenere Premium). Il player dentro l'app è l'esperimento della Fase 8.
 - **Repository pubblico:** non contiene segreti. Le chiavi API staranno solo nelle impostazioni dell'app.
+- **Novità.** Mostra tutti i video non visti, raggruppati per giorno. "Segna tutto come visto" li segna come visti e ricorda il momento: i video vecchi che arrivano dopo aprendo la pagina di un canale (usciti prima di quel momento) entrano già visti, così Novità mostra solo i video davvero nuovi e il numero coincide con quello di Canali.
 
 ## Come si compila
 

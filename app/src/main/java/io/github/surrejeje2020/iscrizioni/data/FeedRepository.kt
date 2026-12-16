@@ -58,7 +58,12 @@ class FeedRepository private constructor(context: Context) {
             val ids = refs.map { it.id }
             val known = db.videos().existing(ids).toSet()
             val details = ids.filter { it !in known }.chunked(50).flatMap { YouTubeApi.videos(key, it) }
-            db.videos().insertNew(details.map { it.toEntity() })
+            // I video vecchi scoperti qui, usciti prima dell'ultimo "segna tutto come visto",
+            // non sono novità: entrano già visti, così non riempiono la scheda Novità.
+            val allSeenAt = settings.allSeenAt.first()
+            db.videos().insertNew(details.map { v ->
+                v.toEntity().let { e -> if (allSeenAt != null && e.publishedAt <= allSeenAt) e.copy(watched = true) else e }
+            })
             null
         } catch (e: YouTubeException) {
             e.message ?: "Errore YouTube."
@@ -68,6 +73,12 @@ class FeedRepository private constructor(context: Context) {
     }
 
     suspend fun setWatched(videoId: String, watched: Boolean) = db.videos().setWatched(videoId, watched)
+
+    /** "Segna tutto come visto": i video indicati diventano visti e si ricorda il momento. */
+    suspend fun markAllWatched(ids: List<String>) {
+        ids.chunked(500).forEach { db.videos().markWatched(it) }
+        settings.setAllSeenAt(System.currentTimeMillis())
+    }
 
     val hideWatched = settings.hideWatched
     suspend fun setHideWatched(hide: Boolean) = settings.setHideWatched(hide)

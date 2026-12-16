@@ -79,6 +79,14 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.setWatched(video.id, !video.watched) }
     }
 
+    fun markWatched(video: VideoEntity) {
+        viewModelScope.launch { repo.setWatched(video.id, true) }
+    }
+
+    fun markAllWatched(videos: List<VideoEntity>) {
+        viewModelScope.launch { repo.markAllWatched(videos.map { it.id }) }
+    }
+
     fun setHideWatched(hide: Boolean) {
         viewModelScope.launch { repo.setHideWatched(hide) }
     }

@@ -1,6 +1,22 @@
 package io.github.surrejeje2020.iscrizioni.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Done
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,13 +56,18 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
     val status by vm.repo.status.collectAsState()
     val syncing = status is SyncStatus.Running
     val zone = remember { ZoneId.systemDefault() }
+    var confirmAll by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        Text(
-            "Novità",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Novità", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = { confirmAll = true }, enabled = !videos.isNullOrEmpty()) {
+                Icon(Icons.Outlined.DoneAll, contentDescription = "Segna tutto come visto")
+            }
+        }
         videos?.let {
             Text(
                 if (it.size == 1) "1 video da vedere" else "${it.size} video da vedere",
@@ -69,20 +90,69 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
                         byDay.forEach { (day, dayVideos) ->
                             item(key = "day-$day") { DayHeader(day, dayVideos.size) }
                             items(dayVideos, key = { it.id }) { video ->
-                                VideoCard(
-                                    video,
-                                    onClick = { vm.open(context, video) },
-                                    onLongClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        vm.toggleWatched(video)
-                                    },
-                                )
+                                SwipeToWatch(onSwiped = { vm.markWatched(video) }) {
+                                    VideoCard(
+                                        video,
+                                        onClick = { vm.open(context, video) },
+                                        onLongClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            vm.toggleWatched(video)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    val list = videos
+    if (confirmAll && !list.isNullOrEmpty()) {
+        AlertDialog(
+            onDismissRequest = { confirmAll = false },
+            title = { Text("Segna tutto come visto") },
+            text = {
+                Text(
+                    if (list.size == 1) "Il video in Novità diventa visto."
+                    else "I ${list.size} video in Novità diventano visti. Dopo compariranno solo i video nuovi."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.markAllWatched(list); confirmAll = false }) { Text("Segna come visti") }
+            },
+            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Annulla") } },
+        )
+    }
+}
+
+/** Uno swipe a destra o a sinistra segna il video come visto. */
+@Composable
+private fun SwipeToWatch(onSwiped: () -> Unit, content: @Composable () -> Unit) {
+    val state = rememberSwipeToDismissBoxState()
+    SwipeToDismissBox(
+        state = state,
+        onDismiss = { onSwiped() },
+        backgroundContent = {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart)
+                    Arrangement.End else Arrangement.Start,
+            ) {
+                Icon(Icons.Outlined.Done, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(
+                    " Visto",
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        },
+    ) {
+        Box(Modifier.background(MaterialTheme.colorScheme.surface)) { content() }
     }
 }
 

@@ -53,6 +53,15 @@ class SettingsStore(context: Context) {
         store.edit { it[subsSyncedAt] = at }
     }
 
+    private val allSeenAtKey = longPreferencesKey("all_seen_at")
+
+    /** L'ultima volta che l'utente ha toccato "segna tutto come visto" in Novità. */
+    val allSeenAt: Flow<Long?> = store.data.map { it[allSeenAtKey] }
+
+    suspend fun setAllSeenAt(at: Long) {
+        store.edit { it[allSeenAtKey] = at }
+    }
+
     suspend fun setLastSync(at: Long, units: Int) {
         store.edit { p -> p[lastSyncAt] = at; p[lastSyncUnits] = units }
     }

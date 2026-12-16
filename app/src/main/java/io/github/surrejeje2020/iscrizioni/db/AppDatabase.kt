@@ -98,6 +98,9 @@ interface VideoDao {
     @Query("UPDATE videos SET watched = :watched WHERE id = :id")
     suspend fun setWatched(id: String, watched: Boolean)
 
+    @Query("UPDATE videos SET watched = 1 WHERE id IN (:ids)")
+    suspend fun markWatched(ids: List<String>)
+
     @Query("SELECT id FROM videos WHERE id IN (:ids)")
     suspend fun existing(ids: List<String>): List<String>
 
