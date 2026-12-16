@@ -13,7 +13,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 4. Feed senza Shorts | completata e verificata (build 9–10) |
 | 5. Cache locale, sincronizzazione e "visto" | completata e verificata (build 11–13) |
 | 6. Schermata Canali | completata e verificata (build 14–16) |
-| 7. Novità in stile podcast | in corso (build 17: elenco per giorno e badge, verificata; build 18: segna tutto come visto e swipe) |
+| 7. Novità in stile podcast | in corso (build 17–18 verificate; build 19: filtro per canale) |
 | 8–12 | da fare |
 
 ## Decisioni prese

@@ -87,6 +87,11 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.markAllWatched(videos.map { it.id }) }
     }
 
+    /** Segna come visti solo i video di un canale (filtro attivo in Novità): non conta come "tutto visto". */
+    fun markChannelWatched(videos: List<VideoEntity>) {
+        viewModelScope.launch { repo.markWatched(videos.map { it.id }) }
+    }
+
     fun setHideWatched(hide: Boolean) {
         viewModelScope.launch { repo.setHideWatched(hide) }
     }

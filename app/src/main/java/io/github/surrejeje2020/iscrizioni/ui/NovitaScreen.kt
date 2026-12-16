@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,7 +56,19 @@ import java.util.Locale
 fun NovitaScreen(vm: FeedViewModel = viewModel()) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val videos by vm.repo.unwatched.collectAsState(initial = null)
+    val allVideos by vm.repo.unwatched.collectAsState(initial = null)
+    var channelFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    // Canali con video da vedere, i più carichi per primi.
+    val channelsWithNew = remember(allVideos) {
+        allVideos.orEmpty().groupBy { it.channelId }
+            .map { (id, vs) -> Triple(id, vs.first().channelTitle, vs.size) }
+            .sortedWith(compareByDescending<Triple<String, String, Int>> { it.third }.thenBy { it.second.lowercase() })
+    }
+    // Se il canale scelto non ha più video da vedere, il filtro si toglie da solo.
+    val activeFilter = channelFilter?.takeIf { f -> channelsWithNew.any { it.first == f } }
+    val videos = remember(allVideos, activeFilter) {
+        allVideos?.let { all -> if (activeFilter == null) all else all.filter { it.channelId == activeFilter } }
+    }
     val status by vm.repo.status.collectAsState()
     val syncing = status is SyncStatus.Running
     val zone = remember { ZoneId.systemDefault() }
@@ -75,6 +91,27 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
+        }
+        if (channelsWithNew.size > 1) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "all") {
+                    FilterChip(
+                        selected = activeFilter == null,
+                        onClick = { channelFilter = null },
+                        label = { Text("Tutti · ${allVideos.orEmpty().size}") },
+                    )
+                }
+                items(channelsWithNew, key = { it.first }) { (id, title, count) ->
+                    FilterChip(
+                        selected = activeFilter == id,
+                        onClick = { channelFilter = if (activeFilter == id) null else id },
+                        label = { Text("$title · $count", maxLines = 1) },
+                    )
+                }
+            }
         }
         SyncBanner(status, onRetry = vm::refresh)
         PullToRefreshBox(isRefreshing = syncing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
@@ -114,13 +151,21 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
             onDismissRequest = { confirmAll = false },
             title = { Text("Segna tutto come visto") },
             text = {
+                val channelTitle = list.first().channelTitle
                 Text(
-                    if (list.size == 1) "Il video in Novità diventa visto."
-                    else "I ${list.size} video in Novità diventano visti. Dopo compariranno solo i video nuovi."
+                    when {
+                        activeFilter != null && list.size == 1 -> "Il video di $channelTitle diventa visto."
+                        activeFilter != null -> "I ${list.size} video di $channelTitle diventano visti. Gli altri canali restano come sono."
+                        list.size == 1 -> "Il video in Novità diventa visto."
+                        else -> "I ${list.size} video in Novità diventano visti. Dopo compariranno solo i video nuovi."
+                    }
                 )
             },
             confirmButton = {
-                TextButton(onClick = { vm.markAllWatched(list); confirmAll = false }) { Text("Segna come visti") }
+                TextButton(onClick = {
+                    if (activeFilter == null) vm.markAllWatched(list) else vm.markChannelWatched(list)
+                    confirmAll = false
+                }) { Text("Segna come visti") }
             },
             dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Annulla") } },
         )
