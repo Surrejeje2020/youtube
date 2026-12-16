@@ -101,6 +101,8 @@ fun HomeScreen() {
         ) {
             Text("Iscrizioni", style = MaterialTheme.typography.headlineLarge)
             Spacer(Modifier.height(8.dp))
+            Text("Le tue iscrizioni, senza Shorts.", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(8.dp))
             Text(
                 "Versione ${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}",
                 style = MaterialTheme.typography.bodyLarge,

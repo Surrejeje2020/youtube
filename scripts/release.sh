@@ -20,6 +20,6 @@ CODE=$(( $(grep '^versionCode=' version.properties | cut -d= -f2) + 1 ))
 sed -i "s/^versionCode=.*/versionCode=$CODE/; s/^versionName=.*/versionName=$NAME/" version.properties
 
 git add version.properties
-git commit -m "Release $TAG (build $CODE, $NAME)" -m "$NOTES"
+git commit -m "Release $TAG (build $CODE, $NAME)" -m "$NOTES" ${RELEASE_TRAILERS:+-m "$RELEASE_TRAILERS"}
 git push origin "$(git rev-parse --abbrev-ref HEAD)"
 echo "Pubblicata $TAG con versionCode $CODE."
