@@ -8,8 +8,9 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | Fase | Stato |
 |---|---|
 | 1. Scheletro e aggiornamento in-app | completata e verificata (build 1 e 2) |
-| 2. Impostazioni e chiavi | da fare |
-| 3–12 | da fare |
+| 2. Impostazioni e chiavi | completata e verificata (build 3–5) |
+| 3. Login Google e iscrizioni | in corso |
+| 4–12 | da fare |
 
 ## Decisioni prese
 
@@ -19,6 +20,8 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 - **applicationId:** `io.github.surrejeje2020.iscrizioni`. Non va mai cambiato.
 - **Build:** GitHub Actions (il computer dell'utente non ha JDK e Android SDK).
 - **Aggiornamenti:** l'app legge `releases/latest` di questo repository. Il versionCode è nel nome dell'APK (`iscrizioni-vc<N>.apk`). L'installazione passa dal `PackageInstaller` di sistema, che chiede una conferma.
+- **Chiavi API:** cifrate con AES-GCM e una chiave dell'Android Keystore, salvate con DataStore. Backup automatico di Android disattivato.
+- **Prova delle chiavi:** YouTube con channels.list su un canale noto (1 unità); Anthropic con una richiesta Messages da pochi token.
 - **Repository pubblico:** non contiene segreti. Le chiavi API staranno solo nelle impostazioni dell'app.
 
 ## Come si compila
