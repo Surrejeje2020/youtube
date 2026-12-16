@@ -7,8 +7,9 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 
 | Fase | Stato |
 |---|---|
-| 1. Scheletro e aggiornamento in-app | in corso |
-| 2–12 | da fare |
+| 1. Scheletro e aggiornamento in-app | completata e verificata (build 1 e 2) |
+| 2. Impostazioni e chiavi | da fare |
+| 3–12 | da fare |
 
 ## Decisioni prese
 
