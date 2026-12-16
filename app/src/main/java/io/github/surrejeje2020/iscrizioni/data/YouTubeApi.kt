@@ -84,8 +84,14 @@ object YouTubeApi {
      * dovrebbe escludere gli Shorts. playlistItems.list costa 1 unità.
      * Se il canale non ha video lunghi la playlist non esiste: lista vuota.
      */
-    suspend fun latestLongUploads(apiKey: String, channelId: String, max: Int = 5): List<VideoRef> {
-        val playlist = "UULF" + channelId.removePrefix("UC")
+    suspend fun latestLongUploads(apiKey: String, channelId: String, max: Int = 5): List<VideoRef> =
+        playlistVideos(apiKey, "UULF" + channelId.removePrefix("UC"), max)
+
+    /** Ultimi Shorts di un canale dalla playlist "UUSH": serve solo alla verifica. */
+    suspend fun latestShorts(apiKey: String, channelId: String, max: Int = 5): List<VideoRef> =
+        playlistVideos(apiKey, "UUSH" + channelId.removePrefix("UC"), max)
+
+    private suspend fun playlistVideos(apiKey: String, playlist: String, max: Int): List<VideoRef> {
         val json = try {
             get("$BASE/playlistItems?part=contentDetails&playlistId=$playlist&maxResults=$max", apiKey)
         } catch (e: YouTubeException) {
@@ -127,6 +133,7 @@ object YouTubeApi {
     }
 
     suspend fun get(url: String, apiKey: String): JSONObject = withContext(Dispatchers.IO) {
+        QuotaTracker.add(1) // anche le richieste fallite consumano quota
         val conn = URL("$url&key=" + URLEncoder.encode(apiKey, "UTF-8")).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 15_000

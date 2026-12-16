@@ -46,6 +46,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import io.github.surrejeje2020.iscrizioni.data.ApiKey
+import io.github.surrejeje2020.iscrizioni.data.QuotaTracker
 import io.github.surrejeje2020.iscrizioni.data.SecretStore
 import io.github.surrejeje2020.iscrizioni.data.SettingsStore
 import io.github.surrejeje2020.iscrizioni.data.YouTubeApi
@@ -64,7 +65,7 @@ sealed interface FeedState {
     data class Loading(val progress: String) : FeedState
     data object NotConfigured : FeedState
     data class Error(val message: String) : FeedState
-    data class Loaded(val videos: List<YouTubeApi.Video>) : FeedState
+    data class Loaded(val videos: List<YouTubeApi.Video>, val channels: Int, val quotaUnits: Int) : FeedState
 }
 
 /** Prototipo: niente database, si ricarica a ogni apertura dell'app. */
@@ -90,7 +91,9 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             state = try {
-                FeedState.Loaded(loadFeed(key, channel.id))
+                val before = QuotaTracker.sessionUnits
+                val (videos, channels) = loadFeed(key, channel.id)
+                FeedState.Loaded(videos, channels, QuotaTracker.sessionUnits - before)
             } catch (e: YouTubeException) {
                 FeedState.Error(e.message ?: "Errore YouTube.")
             } catch (e: java.io.IOException) {
@@ -101,7 +104,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun loadFeed(key: String, myChannelId: String): List<YouTubeApi.Video> = coroutineScope {
+    private suspend fun loadFeed(key: String, myChannelId: String): Pair<List<YouTubeApi.Video>, Int> = coroutineScope {
         val subs = YouTubeApi.subscriptions(key, myChannelId)
         // Ultimi video lunghi di ogni canale, 8 richieste alla volta.
         val gate = Semaphore(8)
@@ -117,7 +120,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.awaitAll().flatten()
         val newest = refs.sortedByDescending { it.publishedAt }.distinctBy { it.id }.take(FEED_SIZE)
-        YouTubeApi.videos(key, newest.map { it.id }).sortedByDescending { it.publishedAt }
+        YouTubeApi.videos(key, newest.map { it.id }).sortedByDescending { it.publishedAt } to subs.size
     }
 
     companion object {
@@ -159,6 +162,15 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                 LazyColumn(Modifier.fillMaxSize()) {
                     items(s.videos, key = { it.id }) { video ->
                         VideoCard(video) { openInYouTube(context, video.id) }
+                    }
+                    item {
+                        Text(
+                            "${s.videos.size} video da ${s.channels} canali · questo caricamento: ${s.quotaUnits} unità di quota",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        )
                     }
                 }
             }
