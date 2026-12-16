@@ -36,6 +36,7 @@ class FeedRepository private constructor(context: Context) {
     val status: StateFlow<SyncStatus> = _status
 
     val channels = db.channels().all()
+    val channelsWithStats = db.channels().withStats()
     fun latestVideos(limit: Int, hideWatched: Boolean) =
         if (hideWatched) db.videos().latestUnwatched(limit) else db.videos().latest(limit)
 

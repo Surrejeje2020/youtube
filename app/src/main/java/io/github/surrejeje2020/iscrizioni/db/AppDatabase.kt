@@ -3,6 +3,7 @@ package io.github.surrejeje2020.iscrizioni.db
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Insert
@@ -40,8 +41,23 @@ data class VideoEntity(
     val watched: Boolean = false,
 )
 
+/** Un canale con il numero dei suoi video salvati e non ancora visti. */
+data class ChannelWithStats(
+    @Embedded val channel: ChannelEntity,
+    val unwatched: Int,
+)
+
 @Dao
 interface ChannelDao {
+    @Query(
+        """
+        SELECT c.*, (SELECT COUNT(*) FROM videos v WHERE v.channelId = c.id AND v.watched = 0) AS unwatched
+        FROM channels c
+        ORDER BY c.lastVideoAt IS NULL, c.lastVideoAt DESC, c.title COLLATE NOCASE
+        """
+    )
+    fun withStats(): Flow<List<ChannelWithStats>>
+
     @Query("SELECT * FROM channels ORDER BY title COLLATE NOCASE")
     fun all(): Flow<List<ChannelEntity>>
 
