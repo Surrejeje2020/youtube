@@ -36,9 +36,11 @@ Per una build firmata servono le variabili d'ambiente `KEYSTORE_FILE`, `KEYSTORE
 scripts/release.sh fase-01-build-2 0.1.1 "Cosa è cambiato in questa build"
 ```
 
-Lo script incrementa `versionCode` in `version.properties`, fa commit, crea il tag e fa push. Il workflow `.github/workflows/android.yml` costruisce l'APK firmato e crea la release.
+Lo script incrementa `versionCode` in `version.properties` e fa un commit intitolato `Release <tag> (…)` con le note, poi fa push del branch.
+Il workflow `.github/workflows/android.yml` riconosce il titolo, costruisce l'APK firmato e crea tag e release.
+Il tag lo crea GitHub Actions perché dall'ambiente cloud di Claude Code i tag non si possono pubblicare.
 
-Ogni push su un branch lancia solo una build di controllo (debug).
+Ogni altro push su un branch lancia solo una build di controllo (debug).
 
 ## Firma e keystore
 

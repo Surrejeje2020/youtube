@@ -3,8 +3,9 @@
 # Uso: scripts/release.sh <tag> <versionName> "<note di rilascio>"
 # Esempio: scripts/release.sh fase-01-build-2 0.1.1 "Solo testo e versione cambiati."
 #
-# Incrementa versionCode, fa commit, crea il tag annotato e fa push di branch e tag.
-# GitHub Actions costruisce l'APK firmato e crea la release; l'app la trova col tasto Aggiorna.
+# Incrementa versionCode, fa un commit "Release <tag>" con le note e fa push del branch.
+# GitHub Actions riconosce il commit, costruisce l'APK firmato e crea tag e release;
+# l'app la trova col tasto Aggiorna. (Il tag lo crea Actions: così basta poter fare push di un branch.)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,9 +20,6 @@ CODE=$(( $(grep '^versionCode=' version.properties | cut -d= -f2) + 1 ))
 sed -i "s/^versionCode=.*/versionCode=$CODE/; s/^versionName=.*/versionName=$NAME/" version.properties
 
 git add version.properties
-git commit -m "Release $TAG (build $CODE, $NAME)"
-git tag -a "$TAG" -m "$NOTES"
-BRANCH=$(git rev-parse --abbrev-ref HEAD)
-git push origin "$BRANCH"
-git push origin "$TAG"
+git commit -m "Release $TAG (build $CODE, $NAME)" -m "$NOTES"
+git push origin "$(git rev-parse --abbrev-ref HEAD)"
 echo "Pubblicata $TAG con versionCode $CODE."
