@@ -14,7 +14,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 5. Cache locale, sincronizzazione e "visto" | completata e verificata (build 11–13) |
 | 6. Schermata Canali | completata e verificata (build 14–16) |
 | 7. Novità in stile podcast | completata e verificata (build 17–19) |
-| 8. Esperimento player incorporato | in corso (build 20: interruttore e player dentro l'app) |
+| 8. Esperimento player incorporato | in corso (build 20: player dentro l'app bloccato da YouTube con "non sei un bot"; build 21: correzione dei cookie e prova con la scheda di Chrome) |
 | 9–12 | da fare |
 
 ## Decisioni prese

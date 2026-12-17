@@ -8,7 +8,10 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.widget.Toast
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -42,7 +45,20 @@ class PlayerActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
-            webViewClient = WebViewClient()
+            // Il player sta in un iframe di youtube.com: senza cookie di terze parti (spenti di default
+            // nelle WebView) YouTube non riconosce il dispositivo e chiede di confermare che non sei un bot.
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            webViewClient = object : WebViewClient() {
+                // La pagina non deve mai uscire dal player (per esempio verso la pagina di accesso).
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    if (request.isForMainFrame) {
+                        Toast.makeText(this@PlayerActivity, "Qui si guarda solo il video.", Toast.LENGTH_SHORT).show()
+                        return true
+                    }
+                    return false
+                }
+            }
             webChromeClient = object : WebChromeClient() {
                 // Il tasto "schermo intero" del player.
                 override fun onShowCustomView(view: View, callback: CustomViewCallback) {

@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import io.github.surrejeje2020.iscrizioni.data.PlayerMode
 import io.github.surrejeje2020.iscrizioni.data.SettingsStore
 import kotlinx.coroutines.launch
 
@@ -28,26 +29,27 @@ fun PlayerSection() {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     val scope = rememberCoroutineScope()
-    val inApp by store.inAppPlayer.collectAsState(initial = false)
+    val current by store.player.collectAsState(initial = PlayerMode.YouTubeApp)
 
     Column(Modifier.selectableGroup()) {
         Text("Player", style = MaterialTheme.typography.bodyLarge)
-        listOf(false to "App YouTube", true to "Dentro l'app (prova)").forEach { (value, label) ->
+        PlayerMode.entries.forEach { value ->
+            val label = value.label
             Row(
                 Modifier.fillMaxWidth().selectable(
-                    selected = inApp == value,
-                    onClick = { scope.launch { store.setInAppPlayer(value) } },
+                    selected = current == value,
+                    onClick = { scope.launch { store.setPlayer(value) } },
                     role = Role.RadioButton,
                 ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = inApp == value, onClick = null)
+                RadioButton(selected = current == value, onClick = null)
                 Text(label, modifier = Modifier.padding8())
             }
         }
         Text(
-            "\"Dentro l'app\" usa il player ufficiale incorporato di YouTube. È una prova: " +
-                "lì potresti non risultare collegato a Premium.",
+            "Le due prove usano il player ufficiale incorporato di YouTube: \"Dentro l'app\" in una finestra " +
+                "dell'app, \"Scheda di Chrome\" in una scheda di Chrome sopra l'app, dove hai già fatto l'accesso.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

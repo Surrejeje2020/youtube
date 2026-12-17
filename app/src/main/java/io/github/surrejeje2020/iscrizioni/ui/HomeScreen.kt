@@ -76,10 +76,10 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     fun open(context: Context, video: VideoEntity) {
         viewModelScope.launch {
             repo.setWatched(video.id, true)
-            if (settings.inAppPlayer.first()) {
-                PlayerActivity.start(context, video.id)
-            } else {
-                openInYouTube(context, video.id)
+            when (settings.player.first()) {
+                io.github.surrejeje2020.iscrizioni.data.PlayerMode.InApp -> PlayerActivity.start(context, video.id)
+                io.github.surrejeje2020.iscrizioni.data.PlayerMode.ChromeTab -> openInChromeTab(context, video.id)
+                io.github.surrejeje2020.iscrizioni.data.PlayerMode.YouTubeApp -> openInYouTube(context, video.id)
             }
         }
     }
@@ -270,6 +270,21 @@ fun openInYouTube(context: Context, videoId: String) {
     } catch (e: ActivityNotFoundException) {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$videoId")))
     }
+}
+
+/**
+ * Esperimento Fase 8: il player ufficiale incorporato (pagina /embed di YouTube) in una scheda di Chrome
+ * sopra l'app. Chrome ha già l'accesso a YouTube dell'utente, quindi niente verifica "non sei un bot".
+ */
+fun openInChromeTab(context: Context, videoId: String) {
+    val url = Uri.parse("https://www.youtube.com/embed/$videoId?autoplay=1&rel=0")
+    androidx.browser.customtabs.CustomTabsIntent.Builder()
+        .setShowTitle(false)
+        .setUrlBarHidingEnabled(true)
+        .setShareState(androidx.browser.customtabs.CustomTabsIntent.SHARE_STATE_OFF)
+        .setSendToExternalDefaultHandlerEnabled(false)
+        .build()
+        .launchUrl(context, url)
 }
 
 fun formatDuration(seconds: Long): String {

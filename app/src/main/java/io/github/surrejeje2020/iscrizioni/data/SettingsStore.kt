@@ -13,6 +13,13 @@ import kotlinx.coroutines.flow.map
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
+/** Dove si apre un video. */
+enum class PlayerMode(val label: String) {
+    YouTubeApp("App YouTube"),
+    InApp("Dentro l'app (prova)"),
+    ChromeTab("Scheda di Chrome (prova)"),
+}
+
 /** Impostazioni non segrete. */
 class SettingsStore(context: Context) {
     private val store = context.applicationContext.settingsStore
@@ -53,13 +60,15 @@ class SettingsStore(context: Context) {
         store.edit { it[subsSyncedAt] = at }
     }
 
-    private val inAppPlayerKey = androidx.datastore.preferences.core.booleanPreferencesKey("in_app_player")
+    private val playerKey = stringPreferencesKey("player_mode")
 
-    /** Esperimento Fase 8: aprire i video nel player ufficiale incorporato invece che nell'app YouTube. */
-    val inAppPlayer: Flow<Boolean> = store.data.map { it[inAppPlayerKey] ?: false }
+    /** Esperimento Fase 8: dove si aprono i video. */
+    val player: Flow<PlayerMode> = store.data.map { p ->
+        PlayerMode.entries.firstOrNull { it.name == p[playerKey] } ?: PlayerMode.YouTubeApp
+    }
 
-    suspend fun setInAppPlayer(on: Boolean) {
-        store.edit { it[inAppPlayerKey] = on }
+    suspend fun setPlayer(mode: PlayerMode) {
+        store.edit { it[playerKey] = mode.name }
     }
 
     private val allSeenAtKey = longPreferencesKey("all_seen_at")
