@@ -16,8 +16,8 @@ private val Context.settingsStore: DataStore<Preferences> by preferencesDataStor
 /** Dove si apre un video. */
 enum class PlayerMode(val label: String) {
     YouTubeApp("App YouTube"),
-    InApp("Dentro l'app (prova)"),
-    ChromeTab("Scheda di Chrome (prova)"),
+    InApp("Dentro l'app"),
+    ChromeTab("Scheda di Chrome"),
 }
 
 /** Impostazioni non segrete. */
@@ -61,14 +61,18 @@ class SettingsStore(context: Context) {
     }
 
     private val playerKey = stringPreferencesKey("player_mode")
+    private val playerDefaultV22 = androidx.datastore.preferences.core.booleanPreferencesKey("player_default_v22")
 
     /** Esperimento Fase 8: dove si aprono i video. */
     val player: Flow<PlayerMode> = store.data.map { p ->
-        PlayerMode.entries.firstOrNull { it.name == p[playerKey] } ?: PlayerMode.YouTubeApp
+        // Fino alla build 21 la scelta salvata poteva essere un'altra: dalla build 22 il predefinito è
+        // il player dentro l'app (scelta dell'utente a fine Fase 8), poi vale di nuovo quella dell'utente.
+        if (p[playerDefaultV22] != true) PlayerMode.InApp
+        else PlayerMode.entries.firstOrNull { it.name == p[playerKey] } ?: PlayerMode.InApp
     }
 
     suspend fun setPlayer(mode: PlayerMode) {
-        store.edit { it[playerKey] = mode.name }
+        store.edit { it[playerKey] = mode.name; it[playerDefaultV22] = true }
     }
 
     private val allSeenAtKey = longPreferencesKey("all_seen_at")

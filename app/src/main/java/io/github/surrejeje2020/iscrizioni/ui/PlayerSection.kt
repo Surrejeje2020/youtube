@@ -29,7 +29,7 @@ fun PlayerSection() {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     val scope = rememberCoroutineScope()
-    val current by store.player.collectAsState(initial = PlayerMode.YouTubeApp)
+    val current by store.player.collectAsState(initial = PlayerMode.InApp)
 
     Column(Modifier.selectableGroup()) {
         Text("Player", style = MaterialTheme.typography.bodyLarge)
@@ -48,8 +48,8 @@ fun PlayerSection() {
             }
         }
         Text(
-            "Le due prove usano il player ufficiale incorporato di YouTube: \"Dentro l'app\" in una finestra " +
-                "dell'app, \"Scheda di Chrome\" in una scheda di Chrome sopra l'app, dove hai già fatto l'accesso.",
+            "\"Dentro l'app\" e \"Scheda di Chrome\" usano il player ufficiale incorporato di YouTube, " +
+                "senza passare dall'app YouTube. Con lo schermo spento il video si ferma.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
