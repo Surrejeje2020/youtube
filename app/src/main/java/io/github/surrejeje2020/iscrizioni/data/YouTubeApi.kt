@@ -20,7 +20,7 @@ object YouTubeApi {
     private const val BASE = "https://www.googleapis.com/youtube/v3"
 
     data class Channel(val id: String, val title: String)
-    data class Subscription(val channelId: String, val title: String, val avatarUrl: String?)
+    data class Subscription(val channelId: String, val title: String, val avatarUrl: String?, val description: String = "")
 
     /**
      * Trova un canale da quello che scrive l'utente: @handle, handle, link del canale o ID "UC…".
@@ -58,7 +58,7 @@ object YouTubeApi {
                 if (id.isEmpty()) continue
                 val thumbs = sn.optJSONObject("thumbnails")
                 val avatar = (thumbs?.optJSONObject("medium") ?: thumbs?.optJSONObject("default"))?.optString("url")
-                out += Subscription(id, sn.optString("title"), avatar?.takeIf { it.isNotEmpty() })
+                out += Subscription(id, sn.optString("title"), avatar?.takeIf { it.isNotEmpty() }, sn.optString("description"))
             }
             pageToken = json.optString("nextPageToken").takeIf { it.isNotEmpty() }
         } while (pageToken != null)

@@ -86,6 +86,7 @@ fun AppRoot(vm: FeedViewModel = viewModel()) {
                 Tab.Canali -> ChannelsScreen()
                 Tab.Home -> HomeScreen()
                 Tab.Novita -> NovitaScreen()
+                Tab.Suggerimenti -> SuggestionsScreen()
                 else -> ComingSoon(tab)
             }
         }

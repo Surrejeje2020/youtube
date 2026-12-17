@@ -41,6 +41,33 @@ data class VideoEntity(
     val watched: Boolean = false,
 )
 
+/** Una generazione di suggerimenti: quando, con quale modello, quanto è costata e cosa ha risposto Claude. */
+@Entity(tableName = "suggestion_runs")
+data class SuggestionRunEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val createdAt: Long,
+    val model: String,
+    val inputTokens: Int,
+    val outputTokens: Int,
+    /** Costo stimato in dollari; null se il modello non è nella tabella dei prezzi. */
+    val costUsd: Double?,
+    /** Il JSON restituito da Claude ({"suggestions": [...]}), oppure null se c'è stato un errore. */
+    val resultJson: String?,
+    val error: String?,
+)
+
+/** Titolo di un video con il suo canale: serve al prompt dei suggerimenti. */
+data class ChannelTitle(val channelId: String, val title: String)
+
+@Dao
+interface SuggestionDao {
+    @Query("SELECT * FROM suggestion_runs ORDER BY createdAt DESC")
+    fun all(): Flow<List<SuggestionRunEntity>>
+
+    @Insert
+    suspend fun insert(run: SuggestionRunEntity): Long
+}
+
 /** Un canale con il numero dei suoi video salvati e non ancora visti. */
 data class ChannelWithStats(
     @Embedded val channel: ChannelEntity,
@@ -88,6 +115,9 @@ interface VideoDao {
     @Query("SELECT * FROM videos WHERE watched = 0 ORDER BY publishedAt DESC LIMIT :limit")
     fun latestUnwatched(limit: Int): Flow<List<VideoEntity>>
 
+    @Query("SELECT channelId, title FROM videos ORDER BY publishedAt DESC")
+    suspend fun titlesNewestFirst(): List<ChannelTitle>
+
     /** Tutti i video non visti, dal più recente: la scheda Novità. */
     @Query("SELECT * FROM videos WHERE watched = 0 ORDER BY publishedAt DESC")
     fun unwatched(): Flow<List<VideoEntity>>
@@ -112,10 +142,11 @@ interface VideoDao {
     suspend fun deleteOtherChannels(keep: List<String>)
 }
 
-@Database(entities = [ChannelEntity::class, VideoEntity::class], version = 2, exportSchema = false)
+@Database(entities = [ChannelEntity::class, VideoEntity::class, SuggestionRunEntity::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun channels(): ChannelDao
     abstract fun videos(): VideoDao
+    abstract fun suggestions(): SuggestionDao
 
     /** Sostituisce l'elenco delle iscrizioni, mantenendo le date note e togliendo i canali non più seguiti. */
     suspend fun replaceSubscriptions(subs: List<ChannelEntity>) = withTransaction {
@@ -134,11 +165,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Versione 3: tabella delle generazioni di suggerimenti. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS suggestion_runs (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, createdAt INTEGER NOT NULL, model TEXT NOT NULL, " +
+                        "inputTokens INTEGER NOT NULL, outputTokens INTEGER NOT NULL, costUsd REAL, resultJson TEXT, error TEXT)"
+                )
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
     }

@@ -24,6 +24,7 @@ enum class PlayerMode(val label: String) {
 class SettingsStore(context: Context) {
     companion object {
         const val DEFAULT_SYNC_HOURS = 4
+        const val DEFAULT_SUGGESTIONS_MODEL = "claude-opus-5-5"
     }
 
     private val store = context.applicationContext.settingsStore
@@ -100,6 +101,15 @@ class SettingsStore(context: Context) {
 
     suspend fun setLastBackgroundRun(at: Long, error: String?) {
         store.edit { p -> p[bgAtKey] = at; p[bgResultKey] = error.orEmpty() }
+    }
+
+    private val suggestionsModelKey = stringPreferencesKey("suggestions_model")
+
+    /** Il modello Claude che genera i suggerimenti. */
+    val suggestionsModel: Flow<String> = store.data.map { it[suggestionsModelKey] ?: DEFAULT_SUGGESTIONS_MODEL }
+
+    suspend fun setSuggestionsModel(model: String) {
+        store.edit { it[suggestionsModelKey] = model.trim().ifEmpty { DEFAULT_SUGGESTIONS_MODEL } }
     }
 
     private val allSeenAtKey = longPreferencesKey("all_seen_at")

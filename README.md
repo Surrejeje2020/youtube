@@ -15,8 +15,9 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 6. Schermata Canali | completata e verificata (build 14–16) |
 | 7. Novità in stile podcast | completata e verificata (build 17–19) |
 | 8. Esperimento player incorporato | completata e verificata (build 20–22) |
-| 9. Sincronizzazione in background e rifinitura | in corso (build 23: aggiornamento automatico; build 24: diagnostica con log degli errori e rifiniture, unite su richiesta dell'utente) |
-| 10–12 | da fare |
+| 9. Sincronizzazione in background e rifinitura | completata e verificata (build 23–24) |
+| 10. Suggerimenti I: Claude | in corso (build 25: generazione e elenco grezzo) |
+| 11–12 | da fare |
 
 ## Decisioni prese
 
@@ -35,6 +36,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 - **Stato "visto":** colonna `watched` (migrazione Room 1→2). La sincronizzazione inserisce solo video nuovi (`OnConflictStrategy.IGNORE`) per non azzerarlo.
 - **Aggiornamento automatico.** WorkManager ogni 4 ore di default (2, 4, 8, 12 o spento), solo con rete e batteria non scarica, senza notifiche. L'esito dell'ultimo giro si vede in Impostazioni.
 - **Log degli errori.** Al massimo 200 righe in un file dell'app (errori.log): sincronizzazioni fallite, pagine dei canali, "Aggiorna" e crash. Prima di scrivere ogni riga, l'app toglie tutto ciò che somiglia a una chiave. Si copia da Impostazioni > Diagnostica.
+- **Suggerimenti (Fase 10).** "Genera suggerimenti" rilegge le iscrizioni con le descrizioni (circa 3 unità di quota), aggiunge 3 titoli recenti per canale presi dal database e chiede a Claude circa 15 canali, metà simili e metà fuori dalla bolla. La risposta è un JSON vincolato da uno schema (`output_config.format`), con effort `high` e i fallback lato server sui modelli che li supportano. Il modello si sceglie in Impostazioni (predefinito `claude-opus-5-5`). Ogni generazione, riuscita o fallita, è salvata in Room con modello, token e costo stimato. Le chiamate usano HTTP diretto, come la prova della chiave: l'SDK Java di Anthropic su Android avrebbe appesantito molto l'APK.
 - **Riproduzione (esito della Fase 8).** Tre scelte in Impostazioni > Riproduzione, tutte con il player ufficiale: "Dentro l'app" (predefinita, scelta dell'utente), "Scheda di Chrome" e "App YouTube". L'utente vuole evitare di rientrare nell'app YouTube, dove ritrova Shorts e suggerimenti.
   - Build 20: nella WebView YouTube chiedeva "Sign in to confirm you're not a bot". La causa erano i cookie di terze parti, spenti di default nelle WebView; dalla build 21 sono accesi, e il player non può più uscire verso altre pagine.
   - Build 21: entrambe le prove funzionano. La scheda di Chrome usa la pagina /embed con l'accesso già fatto in Chrome.
