@@ -15,7 +15,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 6. Schermata Canali | completata e verificata (build 14–16) |
 | 7. Novità in stile podcast | completata e verificata (build 17–19) |
 | 8. Esperimento player incorporato | completata e verificata (build 20–22) |
-| 9. Sincronizzazione in background e rifinitura | da fare |
+| 9. Sincronizzazione in background e rifinitura | in corso (build 23: aggiornamento automatico) |
 | 10–12 | da fare |
 
 ## Decisioni prese

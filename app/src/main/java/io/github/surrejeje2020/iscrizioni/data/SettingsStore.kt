@@ -22,6 +22,10 @@ enum class PlayerMode(val label: String) {
 
 /** Impostazioni non segrete. */
 class SettingsStore(context: Context) {
+    companion object {
+        const val DEFAULT_SYNC_HOURS = 4
+    }
+
     private val store = context.applicationContext.settingsStore
 
     private val channelId = stringPreferencesKey("my_channel_id")
@@ -73,6 +77,29 @@ class SettingsStore(context: Context) {
 
     suspend fun setPlayer(mode: PlayerMode) {
         store.edit { it[playerKey] = mode.name; it[playerDefaultV22] = true }
+    }
+
+    private val syncHoursKey = intPreferencesKey("sync_interval_hours")
+
+    /** Ogni quante ore l'app si aggiorna da sola (0 = mai). */
+    val syncIntervalHours: Flow<Int> = store.data.map { it[syncHoursKey] ?: DEFAULT_SYNC_HOURS }
+
+    suspend fun setSyncIntervalHours(hours: Int) {
+        store.edit { it[syncHoursKey] = hours }
+    }
+
+    private val bgAtKey = longPreferencesKey("bg_sync_at")
+    private val bgResultKey = stringPreferencesKey("bg_sync_result")
+
+    /** Ultimo aggiornamento automatico: quando e com'è andato (null se è andato bene). */
+    data class BackgroundRun(val at: Long, val error: String?)
+
+    val lastBackgroundRun: Flow<BackgroundRun?> = store.data.map { p ->
+        p[bgAtKey]?.let { BackgroundRun(it, p[bgResultKey]?.takeIf { r -> r.isNotEmpty() }) }
+    }
+
+    suspend fun setLastBackgroundRun(at: Long, error: String?) {
+        store.edit { p -> p[bgAtKey] = at; p[bgResultKey] = error.orEmpty() }
     }
 
     private val allSeenAtKey = longPreferencesKey("all_seen_at")
