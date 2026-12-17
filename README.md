@@ -18,7 +18,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 9. Sincronizzazione in background e rifinitura | completata e verificata (build 23–24) |
 | 10. Suggerimenti I: Claude | completata e verificata (build 25: idee giudicate buone, circa $0,11 a generazione con Opus) |
 | 11. Suggerimenti II: verifica e schede | completata e verificata (build 26) |
-| 12. Suggerimenti automatici e chiusura | in corso (build 27: generazione mensile con notifica, niente ripetizioni, README finale) |
+| 12. Suggerimenti automatici e chiusura | completata e verificata (build 27; l'utente conferma di avere la copia del keystore) |
 
 ## Decisioni prese
 
