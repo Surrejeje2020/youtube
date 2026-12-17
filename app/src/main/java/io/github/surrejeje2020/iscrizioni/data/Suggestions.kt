@@ -36,7 +36,7 @@ class SuggestionsRepository private constructor(context: Context) {
     val runs = db.suggestions().all()
 
     /** Genera e salva una generazione (anche se fallisce, con l'errore). Restituisce l'id salvato. */
-    suspend fun generate(onProgress: (String) -> Unit): Long {
+    suspend fun generate(automatic: Boolean = false, onProgress: (String) -> Unit): Long {
         val model = settings.suggestionsModel.first()
         val run = try {
             val anthropicKey = SecretStore(ctx).flow(ApiKey.Anthropic).first()
@@ -48,7 +48,9 @@ class SuggestionsRepository private constructor(context: Context) {
             onProgress("Leggo le tue iscrizioni…")
             val subs = YouTubeApi.subscriptions(youtubeKey, me.id)
             val titles = db.videos().titlesNewestFirst().groupBy({ it.channelId }, { it.title })
-            val prompt = buildPrompt(subs, titles)
+            val previous = db.suggestions().allNow().flatMap { parse(it.resultJson).map { s -> s.name } }
+            val discardedTitles = db.suggestions().discardedNow().map { it.title }
+            val prompt = buildPrompt(subs, titles, (previous + discardedTitles).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() })
 
             onProgress("Claude sta pensando ai suggerimenti (di solito meno di un minuto)…")
             val reply = callClaude(anthropicKey, model, prompt)
@@ -56,16 +58,16 @@ class SuggestionsRepository private constructor(context: Context) {
                 createdAt = System.currentTimeMillis(), model = reply.model,
                 inputTokens = reply.inputTokens, outputTokens = reply.outputTokens,
                 costUsd = estimateCost(reply.model, reply.inputTokens, reply.outputTokens),
-                resultJson = reply.json, error = null,
+                resultJson = reply.json, error = null, automatic = automatic,
             )
         } catch (e: SuggestionException) {
-            failed(model, e.message ?: "Errore.")
+            failed(model, e.message ?: "Errore.", automatic)
         } catch (e: YouTubeException) {
-            failed(model, e.message ?: "Errore YouTube.")
+            failed(model, e.message ?: "Errore YouTube.", automatic)
         } catch (e: IOException) {
-            failed(model, "Nessuna connessione o risposta troppo lenta: riprova.")
+            failed(model, "Nessuna connessione o risposta troppo lenta: riprova.", automatic)
         } catch (e: Exception) {
-            failed(model, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+            failed(model, "${e.javaClass.simpleName}: ${e.message.orEmpty()}", automatic)
         }
         run.error?.let { ErrorLog.add("Suggerimenti", it) }
         val id = db.suggestions().insert(run)
@@ -153,12 +155,22 @@ class SuggestionsRepository private constructor(context: Context) {
         s.handle.trim().takeIf { it.isNotEmpty() }
             ?: Regex("youtube\\.com/@([A-Za-z0-9._-]+)").find(s.url)?.groupValues?.get(1)
 
-    private fun failed(model: String, message: String) = SuggestionRunEntity(
+    private fun failed(model: String, message: String, automatic: Boolean) = SuggestionRunEntity(
         createdAt = System.currentTimeMillis(), model = model, inputTokens = 0, outputTokens = 0,
-        costUsd = null, resultJson = null, error = message,
+        costUsd = null, resultJson = null, error = message, automatic = automatic,
     )
 
-    private fun buildPrompt(subs: List<YouTubeApi.Subscription>, titles: Map<String, List<String>>): String = buildString {
+    /** Quante schede nuove ha prodotto una generazione (per la notifica). */
+    suspend fun visibleCardCount(runId: Long) = db.suggestions().visibleCardCount(runId)
+
+    /** Quando è stata fatta l'ultima generazione riuscita (per la cadenza mensile). */
+    suspend fun lastSuccessfulRunAt(): Long? = db.suggestions().allNow().firstOrNull { it.error == null }?.createdAt
+
+    private fun buildPrompt(
+        subs: List<YouTubeApi.Subscription>,
+        titles: Map<String, List<String>>,
+        alreadyProposed: List<String>,
+    ): String = buildString {
         appendLine("Ecco i canali YouTube che seguo (${subs.size}). Per ognuno: nome, inizio della descrizione e alcuni titoli recenti.")
         appendLine()
         subs.forEach { s ->
@@ -176,6 +188,12 @@ class SuggestionsRepository private constructor(context: Context) {
                 "l'algoritmo di YouTube mi proporrebbe. Solo canali reali e ancora attivi, " +
                 "con video lunghi (podcast, conversazioni, approfondimenti), non canali di soli Shorts."
         )
+        if (alreadyProposed.isNotEmpty()) {
+            appendLine()
+            appendLine()
+            append("Questi canali me li hai già proposti in passato, o li ho scartati: non riproporli. ")
+            append(alreadyProposed.take(300).joinToString("; "))
+        }
     }
 
     private data class Reply(val model: String, val inputTokens: Int, val outputTokens: Int, val json: String)

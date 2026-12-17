@@ -56,6 +56,8 @@ data class SuggestionRunEntity(
     val error: String?,
     /** Esito della verifica su YouTube (Fase 11); null se la generazione non è ancora stata verificata. */
     val verifyNote: String? = null,
+    /** Generata da sola (Fase 12) invece che col pulsante. */
+    val automatic: Boolean = false,
 )
 
 /** Un canale proposto e trovato davvero su YouTube: una scheda nella schermata Suggerimenti. */
@@ -95,6 +97,12 @@ interface SuggestionDao {
     @Query("UPDATE suggestion_runs SET verifyNote = :note WHERE id = :id")
     suspend fun setVerifyNote(id: Long, note: String)
 
+    @Query("SELECT * FROM suggestion_runs ORDER BY createdAt DESC")
+    suspend fun allNow(): List<SuggestionRunEntity>
+
+    @Query("SELECT COUNT(*) FROM suggestion_cards WHERE runId = :runId AND channelId NOT IN (SELECT channelId FROM discarded_channels) AND channelId NOT IN (SELECT id FROM channels)")
+    suspend fun visibleCardCount(runId: Long): Int
+
     @Query("SELECT * FROM suggestion_runs WHERE id = :id")
     suspend fun run(id: Long): SuggestionRunEntity?
 
@@ -114,6 +122,9 @@ interface SuggestionDao {
 
     @Query("SELECT * FROM discarded_channels ORDER BY discardedAt DESC")
     fun discarded(): Flow<List<DiscardedChannelEntity>>
+
+    @Query("SELECT * FROM discarded_channels")
+    suspend fun discardedNow(): List<DiscardedChannelEntity>
 
     @Query("SELECT channelId FROM discarded_channels")
     suspend fun discardedIds(): List<String>
@@ -204,7 +215,7 @@ interface VideoDao {
         ChannelEntity::class, VideoEntity::class, SuggestionRunEntity::class,
         SuggestionCardEntity::class, DiscardedChannelEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -258,11 +269,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Versione 5: generazioni automatiche. */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE suggestion_runs ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build().also { instance = it }
         }
     }

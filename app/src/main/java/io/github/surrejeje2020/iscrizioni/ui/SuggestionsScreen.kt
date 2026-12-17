@@ -93,6 +93,7 @@ private val runTime = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Locale.I
 private fun SuggestionRunEntity.summary(): String = buildString {
     append(runTime.format(Instant.ofEpochMilli(createdAt).atZone(ZoneId.systemDefault())))
     append(" · ").append(model)
+    if (automatic) append(" · automatica")
     if (error == null) {
         append(" · ${SuggestionsRepository.parse(resultJson).size} proposte")
         append(" · $inputTokens token in, $outputTokens out")

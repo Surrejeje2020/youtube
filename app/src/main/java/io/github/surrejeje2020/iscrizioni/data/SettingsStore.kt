@@ -112,6 +112,22 @@ class SettingsStore(context: Context) {
         store.edit { it[suggestionsModelKey] = model.trim().ifEmpty { DEFAULT_SUGGESTIONS_MODEL } }
     }
 
+    private val autoSuggestionsKey = androidx.datastore.preferences.core.booleanPreferencesKey("auto_suggestions")
+
+    /** Fase 12: generare i suggerimenti da soli una volta al mese. */
+    val autoSuggestions: Flow<Boolean> = store.data.map { it[autoSuggestionsKey] ?: true }
+
+    suspend fun setAutoSuggestions(on: Boolean) {
+        store.edit { it[autoSuggestionsKey] = on }
+    }
+
+    private val notificationsAskedKey = androidx.datastore.preferences.core.booleanPreferencesKey("notifications_asked")
+    val notificationsAsked: Flow<Boolean> = store.data.map { it[notificationsAskedKey] ?: false }
+
+    suspend fun setNotificationsAsked() {
+        store.edit { it[notificationsAskedKey] = true }
+    }
+
     private val allSeenAtKey = longPreferencesKey("all_seen_at")
 
     /** L'ultima volta che l'utente ha toccato "segna tutto come visto" in Novità. */

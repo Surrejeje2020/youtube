@@ -1,6 +1,16 @@
 package io.github.surrejeje2020.iscrizioni.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.ContextCompat
+import io.github.surrejeje2020.iscrizioni.data.SettingsStore
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,8 +65,15 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun AppRoot(vm: FeedViewModel = viewModel()) {
+fun AppRoot(requestedTab: Tab? = null, onTabConsumed: () -> Unit = {}, vm: FeedViewModel = viewModel()) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null) {
+            tab = requestedTab
+            onTabConsumed()
+        }
+    }
+    NotificationPermissionOnce()
     val unwatched by vm.repo.unwatchedCount.collectAsState(initial = 0)
     Scaffold(
         bottomBar = {
@@ -89,6 +106,25 @@ fun AppRoot(vm: FeedViewModel = viewModel()) {
                 Tab.Suggerimenti -> SuggestionsScreen()
                 else -> ComingSoon(tab)
             }
+        }
+    }
+}
+
+/** Chiede una volta il permesso per le notifiche, che servono solo ai suggerimenti automatici. */
+@Composable
+private fun NotificationPermissionOnce() {
+    val context = LocalContext.current
+    val store = remember { SettingsStore(context) }
+    val scope = rememberCoroutineScope()
+    val asked by store.notificationsAsked.collectAsState(initial = true)
+    val auto by store.autoSuggestions.collectAsState(initial = false)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(asked, auto) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (auto && !asked && !granted) {
+            scope.launch { store.setNotificationsAsked() }
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }

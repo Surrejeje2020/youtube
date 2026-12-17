@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Solo per la notifica "Nuovi suggerimenti pronti" (Fase 12). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Per installare gli aggiornamenti scaricati da GitHub Releases. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
