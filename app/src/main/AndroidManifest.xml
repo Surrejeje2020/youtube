@@ -31,6 +31,21 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.Iscrizioni.Player" />
 
+        <!-- Ritorno dalla pagina di accesso di Google (OAuth con schema URI personalizzato). -->
+        <activity
+            android:name=".ui.OAuthRedirectActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="io.github.surrejeje2020.iscrizioni" android:path="/oauth2redirect" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".update.InstallResultReceiver"
             android:exported="false" />

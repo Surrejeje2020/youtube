@@ -128,6 +128,32 @@ class SettingsStore(context: Context) {
         store.edit { it[notificationsAskedKey] = true }
     }
 
+    private val oauthClientIdKey = stringPreferencesKey("oauth_client_id")
+    private val googleChannelIdKey = stringPreferencesKey("google_channel_id")
+    private val googleChannelTitleKey = stringPreferencesKey("google_channel_title")
+
+    /** ID client OAuth di Google Cloud (non è un segreto): serve all'accesso per iscriversi dall'app. */
+    val oauthClientId: Flow<String?> = store.data.map { it[oauthClientIdKey] }
+
+    suspend fun setOauthClientId(id: String) {
+        store.edit { p -> id.trim().let { if (it.isEmpty()) p.remove(oauthClientIdKey) else p[oauthClientIdKey] = it } }
+    }
+
+    /** Il canale YouTube con cui l'utente ha fatto l'accesso (null se non collegato). */
+    val googleChannel: Flow<YouTubeApi.Channel?> = store.data.map { p ->
+        p[googleChannelIdKey]?.let { YouTubeApi.Channel(it, p[googleChannelTitleKey].orEmpty()) }
+    }
+
+    suspend fun setGoogleChannel(channel: YouTubeApi.Channel?) {
+        store.edit { p ->
+            if (channel == null) {
+                p.remove(googleChannelIdKey); p.remove(googleChannelTitleKey)
+            } else {
+                p[googleChannelIdKey] = channel.id; p[googleChannelTitleKey] = channel.title
+            }
+        }
+    }
+
     private val allSeenAtKey = longPreferencesKey("all_seen_at")
 
     /** L'ultima volta che l'utente ha toccato "segna tutto come visto" in Novità. */

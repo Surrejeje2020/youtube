@@ -32,15 +32,20 @@ private val Context.secretsStore: DataStore<Preferences> by preferencesDataStore
 class SecretStore(context: Context) {
     private val store = context.applicationContext.secretsStore
 
-    fun flow(key: ApiKey): Flow<String?> = store.data.map { prefs ->
-        prefs[stringPreferencesKey(key.prefName)]?.let(::decrypt)
-    }
+    fun flow(key: ApiKey): Flow<String?> = flow(key.prefName)
 
     /** Salva il valore; una stringa vuota cancella la chiave. */
-    suspend fun save(key: ApiKey, value: String) {
+    suspend fun save(key: ApiKey, value: String) = save(key.prefName, value)
+
+    /** Altri segreti senza un campo nelle Impostazioni (per esempio il token dell'accesso Google). */
+    fun flow(name: String): Flow<String?> = store.data.map { prefs ->
+        prefs[stringPreferencesKey(name)]?.let(::decrypt)
+    }
+
+    suspend fun save(name: String, value: String) {
         val clean = value.trim()
         store.edit { prefs ->
-            val pref = stringPreferencesKey(key.prefName)
+            val pref = stringPreferencesKey(name)
             if (clean.isEmpty()) prefs.remove(pref) else prefs[pref] = encrypt(clean)
         }
     }
