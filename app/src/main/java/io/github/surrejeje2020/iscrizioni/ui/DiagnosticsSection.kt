@@ -1,6 +1,14 @@
 package io.github.surrejeje2020.iscrizioni.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.font.FontFamily
+import io.github.surrejeje2020.iscrizioni.BuildConfig
+import io.github.surrejeje2020.iscrizioni.data.ErrorLog
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-/** Quota usata oggi e verifica che la playlist UULF escluda gli Shorts. */
+/** Versione, ultimo aggiornamento, quota usata oggi, verifica Shorts e log degli errori. */
 @Composable
 fun DiagnosticsSection() {
     val context = LocalContext.current
@@ -59,6 +67,14 @@ fun DiagnosticsSection() {
         }
     }
 
+    val lastSync by remember { SettingsStore(context) }.lastSync.collectAsState(initial = null)
+    Text("Versione ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyLarge)
+    Text(
+        lastSync?.let { "Ultimo aggiornamento: ${timeAgo(java.time.Instant.ofEpochMilli(it.at))}, ${it.units} unità di quota" }
+            ?: "Nessun aggiornamento ancora.",
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    Spacer(Modifier.height(8.dp))
     Text("Quota YouTube usata oggi (stima): $used su 10.000 unità", style = MaterialTheme.typography.bodyLarge)
     Text("Si azzera a mezzanotte, ora del Pacifico (le 9 in Italia).", style = MaterialTheme.typography.bodySmall)
     Spacer(Modifier.height(12.dp))
@@ -67,6 +83,51 @@ fun DiagnosticsSection() {
     report?.let {
         Spacer(Modifier.height(8.dp))
         SelectionContainer { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    }
+    Spacer(Modifier.height(20.dp))
+    ErrorLogView()
+}
+
+/** Gli ultimi errori, dal più recente, con i tasti Copia e Svuota. */
+@Composable
+private fun ErrorLogView() {
+    val context = LocalContext.current
+    val lines by ErrorLog.lines.collectAsState()
+    var copied by remember { mutableStateOf(false) }
+    Text(
+        if (lines.isEmpty()) "Log degli errori: vuoto" else "Log degli errori: ${lines.size} righe",
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            enabled = lines.isNotEmpty(),
+            onClick = {
+                val text = "Iscrizioni ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}), " +
+                    "Android ${Build.VERSION.RELEASE}\n" + lines.joinToString("\n")
+                val cm = context.getSystemService(ClipboardManager::class.java)
+                cm.setPrimaryClip(ClipData.newPlainText("Log Iscrizioni", text))
+                copied = true
+            },
+        ) { Text(if (copied) "Copiato" else "Copia log") }
+        OutlinedButton(enabled = lines.isNotEmpty(), onClick = { ErrorLog.clear(); copied = false }) { Text("Svuota") }
+    }
+    if (lines.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        SelectionContainer {
+            Text(
+                lines.takeLast(20).reversed().joinToString("\n"),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+        if (lines.size > 20) {
+            Text(
+                "Qui vedi gli ultimi 20; \"Copia log\" li copia tutti.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

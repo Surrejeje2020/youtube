@@ -153,7 +153,7 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                     )
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(list, key = { it.id }) { video ->
+                    items(list, key = { it.id }, contentType = { "video" }) { video ->
                         VideoCard(
                             video,
                             onClick = { vm.open(context, video) },

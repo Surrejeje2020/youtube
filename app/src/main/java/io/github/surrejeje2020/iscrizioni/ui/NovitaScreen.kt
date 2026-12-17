@@ -122,11 +122,11 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
                     Text("Niente di nuovo: hai visto tutto.", textAlign = TextAlign.Center)
                 }
                 else -> {
-                    val byDay = list.groupBy { Instant.ofEpochMilli(it.publishedAt).atZone(zone).toLocalDate() }
+                    val byDay = remember(list) { list.groupBy { Instant.ofEpochMilli(it.publishedAt).atZone(zone).toLocalDate() } }
                     LazyColumn(Modifier.fillMaxSize()) {
                         byDay.forEach { (day, dayVideos) ->
-                            item(key = "day-$day") { DayHeader(day, dayVideos.size) }
-                            items(dayVideos, key = { it.id }) { video ->
+                            item(key = "day-$day", contentType = "day") { DayHeader(day, dayVideos.size) }
+                            items(dayVideos, key = { it.id }, contentType = { "video" }) { video ->
                                 SwipeToWatch(onSwiped = { vm.markWatched(video) }) {
                                     VideoCard(
                                         video,

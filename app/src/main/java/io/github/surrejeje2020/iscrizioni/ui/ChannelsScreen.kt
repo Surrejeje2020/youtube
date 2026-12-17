@@ -135,12 +135,13 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     if (query.isNotBlank()) "Nessun canale contiene \"${query.trim()}\"."
-                    else "Nessuna iscrizione salvata. Premi Aggiorna.",
+                    else "Nessuna iscrizione salvata. Se non l'hai ancora fatto, in Impostazioni salva la chiave " +
+                        "YouTube e il tuo canale, poi premi Aggiorna qui in alto.",
                     textAlign = TextAlign.Center,
                 )
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(list, key = { it.channel.id }) { item -> ChannelRow(item) { openChannel = item.channel.id } }
+                items(list, key = { it.channel.id }, contentType = { "channel" }) { item -> ChannelRow(item) { openChannel = item.channel.id } }
             }
         }
     }

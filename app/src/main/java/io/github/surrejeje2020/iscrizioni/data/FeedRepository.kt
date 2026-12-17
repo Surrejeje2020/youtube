@@ -66,8 +66,9 @@ class FeedRepository private constructor(context: Context) {
             })
             null
         } catch (e: YouTubeException) {
-            e.message ?: "Errore YouTube."
+            (e.message ?: "Errore YouTube.").also { ErrorLog.add("Pagina canale", it) }
         } catch (e: java.io.IOException) {
+            ErrorLog.add("Pagina canale", "Rete: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
             "Nessuna connessione: mostro i video salvati."
         }
     }
@@ -90,13 +91,14 @@ class FeedRepository private constructor(context: Context) {
      * Sincronizza con YouTube. Se una sincronizzazione è già in corso, non ne parte un'altra.
      * L'elenco delle iscrizioni si rilegge al massimo una volta al giorno, salvo forceSubscriptions.
      */
-    suspend fun sync(forceSubscriptions: Boolean = false) {
+    suspend fun sync(forceSubscriptions: Boolean = false, source: String = "Aggiornamento") {
         if (mutex.isLocked) return
         mutex.withLock {
             val key = SecretStore(ctx).flow(ApiKey.YouTube).first()
             val me = settings.myChannel.first()
             if (key == null || me == null) {
                 _status.value = SyncStatus.Failed("In Impostazioni salva la chiave YouTube e il tuo canale.")
+                ErrorLog.add(source, "Manca la chiave YouTube o il canale.")
                 return
             }
             val before = QuotaTracker.sessionUnits
@@ -107,10 +109,13 @@ class FeedRepository private constructor(context: Context) {
                 _status.value = SyncStatus.Idle
             } catch (e: YouTubeException) {
                 _status.value = SyncStatus.Failed(e.message ?: "Errore YouTube.")
+                ErrorLog.add(source, e.message ?: "Errore YouTube.")
             } catch (e: java.io.IOException) {
                 _status.value = SyncStatus.Failed("Nessuna connessione: mostro gli ultimi dati salvati.")
+                ErrorLog.add(source, "Rete: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
             } catch (e: Exception) {
                 _status.value = SyncStatus.Failed(e.message ?: e.javaClass.simpleName)
+                ErrorLog.add(source, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
             }
         }
     }

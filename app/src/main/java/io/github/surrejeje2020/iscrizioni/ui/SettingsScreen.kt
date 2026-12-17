@@ -101,6 +101,7 @@ private fun UpdateSection() {
             } catch (e: Exception) {
                 progress = null
                 status = "Errore: ${e.message ?: e.javaClass.simpleName}"
+                io.github.surrejeje2020.iscrizioni.data.ErrorLog.add("Aggiorna app", "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
             } finally {
                 busy = false
             }

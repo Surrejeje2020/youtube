@@ -15,7 +15,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 6. Schermata Canali | completata e verificata (build 14–16) |
 | 7. Novità in stile podcast | completata e verificata (build 17–19) |
 | 8. Esperimento player incorporato | completata e verificata (build 20–22) |
-| 9. Sincronizzazione in background e rifinitura | in corso (build 23: aggiornamento automatico) |
+| 9. Sincronizzazione in background e rifinitura | in corso (build 23: aggiornamento automatico; build 24: diagnostica con log degli errori e rifiniture, unite su richiesta dell'utente) |
 | 10–12 | da fare |
 
 ## Decisioni prese
@@ -33,6 +33,8 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 - **Quota:** ogni chiamata dell'app costa 1 unità. Il conteggio stimato è in Impostazioni → Diagnostica.
 - **Cache e sincronizzazione (Fase 5):** Room con canali e video. L'elenco delle iscrizioni si rilegge al massimo una volta al giorno; i dettagli dei video solo per quelli nuovi. Misurato: primo aggiornamento 116 unità, successivi 112 (circa 110 canali). Il controllo delle novità costa comunque 1 unità per canale: il risparmio è piccolo, ma la quota basta (circa 85 aggiornamenti al giorno). L'utente ha scelto di non usare i feed RSS.
 - **Stato "visto":** colonna `watched` (migrazione Room 1→2). La sincronizzazione inserisce solo video nuovi (`OnConflictStrategy.IGNORE`) per non azzerarlo.
+- **Aggiornamento automatico.** WorkManager ogni 4 ore di default (2, 4, 8, 12 o spento), solo con rete e batteria non scarica, senza notifiche. L'esito dell'ultimo giro si vede in Impostazioni.
+- **Log degli errori.** Al massimo 200 righe in un file dell'app (errori.log): sincronizzazioni fallite, pagine dei canali, "Aggiorna" e crash. Prima di scrivere ogni riga, l'app toglie tutto ciò che somiglia a una chiave. Si copia da Impostazioni > Diagnostica.
 - **Riproduzione (esito della Fase 8).** Tre scelte in Impostazioni > Riproduzione, tutte con il player ufficiale: "Dentro l'app" (predefinita, scelta dell'utente), "Scheda di Chrome" e "App YouTube". L'utente vuole evitare di rientrare nell'app YouTube, dove ritrova Shorts e suggerimenti.
   - Build 20: nella WebView YouTube chiedeva "Sign in to confirm you're not a bot". La causa erano i cookie di terze parti, spenti di default nelle WebView; dalla build 21 sono accesi, e il player non può più uscire verso altre pagine.
   - Build 21: entrambe le prove funzionano. La scheda di Chrome usa la pagina /embed con l'accesso già fatto in Chrome.

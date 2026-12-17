@@ -91,7 +91,7 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
                 Text("Questo canale non ha video lunghi.", textAlign = TextAlign.Center)
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(list, key = { it.id }) { video ->
+                items(list, key = { it.id }, contentType = { "video" }) { video ->
                     VideoCard(
                         video,
                         onClick = { vm.open(context, video) },
