@@ -54,6 +54,31 @@ data class SuggestionRunEntity(
     /** Il JSON restituito da Claude ({"suggestions": [...]}), oppure null se c'è stato un errore. */
     val resultJson: String?,
     val error: String?,
+    /** Esito della verifica su YouTube (Fase 11); null se la generazione non è ancora stata verificata. */
+    val verifyNote: String? = null,
+)
+
+/** Un canale proposto e trovato davvero su YouTube: una scheda nella schermata Suggerimenti. */
+@Entity(tableName = "suggestion_cards", indices = [Index("runId")])
+data class SuggestionCardEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val runId: Long,
+    val channelId: String,
+    val title: String,
+    val avatarUrl: String?,
+    val subscribers: Long?,
+    val reason: String,
+    val kind: String,
+    /** Titoli degli ultimi video lunghi, uno per riga. */
+    val recentTitles: String,
+)
+
+/** Un canale scartato: non torna nelle generazioni successive. */
+@Entity(tableName = "discarded_channels")
+data class DiscardedChannelEntity(
+    @PrimaryKey val channelId: String,
+    val title: String,
+    val discardedAt: Long,
 )
 
 /** Titolo di un video con il suo canale: serve al prompt dei suggerimenti. */
@@ -66,6 +91,38 @@ interface SuggestionDao {
 
     @Insert
     suspend fun insert(run: SuggestionRunEntity): Long
+
+    @Query("UPDATE suggestion_runs SET verifyNote = :note WHERE id = :id")
+    suspend fun setVerifyNote(id: Long, note: String)
+
+    @Query("SELECT * FROM suggestion_runs WHERE id = :id")
+    suspend fun run(id: Long): SuggestionRunEntity?
+
+    /** Le schede di una generazione, senza i canali scartati o ormai seguiti. */
+    @Query(
+        """
+        SELECT * FROM suggestion_cards WHERE runId = :runId
+          AND channelId NOT IN (SELECT channelId FROM discarded_channels)
+          AND channelId NOT IN (SELECT id FROM channels)
+        ORDER BY id
+        """
+    )
+    fun cards(runId: Long): Flow<List<SuggestionCardEntity>>
+
+    @Insert
+    suspend fun insertCards(cards: List<SuggestionCardEntity>)
+
+    @Query("SELECT * FROM discarded_channels ORDER BY discardedAt DESC")
+    fun discarded(): Flow<List<DiscardedChannelEntity>>
+
+    @Query("SELECT channelId FROM discarded_channels")
+    suspend fun discardedIds(): List<String>
+
+    @Upsert
+    suspend fun discard(channel: DiscardedChannelEntity)
+
+    @Query("DELETE FROM discarded_channels WHERE channelId = :channelId")
+    suspend fun restore(channelId: String)
 }
 
 /** Un canale con il numero dei suoi video salvati e non ancora visti. */
@@ -142,7 +199,14 @@ interface VideoDao {
     suspend fun deleteOtherChannels(keep: List<String>)
 }
 
-@Database(entities = [ChannelEntity::class, VideoEntity::class, SuggestionRunEntity::class], version = 3, exportSchema = false)
+@Database(
+    entities = [
+        ChannelEntity::class, VideoEntity::class, SuggestionRunEntity::class,
+        SuggestionCardEntity::class, DiscardedChannelEntity::class,
+    ],
+    version = 4,
+    exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun channels(): ChannelDao
     abstract fun videos(): VideoDao
@@ -176,11 +240,29 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Versione 4: verifica dei suggerimenti, schede e canali scartati. */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE suggestion_runs ADD COLUMN verifyNote TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS suggestion_cards (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, runId INTEGER NOT NULL, channelId TEXT NOT NULL, " +
+                        "title TEXT NOT NULL, avatarUrl TEXT, subscribers INTEGER, reason TEXT NOT NULL, kind TEXT NOT NULL, " +
+                        "recentTitles TEXT NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_suggestion_cards_runId ON suggestion_cards (runId)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS discarded_channels (" +
+                        "channelId TEXT NOT NULL, title TEXT NOT NULL, discardedAt INTEGER NOT NULL, PRIMARY KEY(channelId))"
+                )
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build().also { instance = it }
         }
     }

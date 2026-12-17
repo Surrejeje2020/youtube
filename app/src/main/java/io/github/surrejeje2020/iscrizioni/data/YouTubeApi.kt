@@ -132,8 +132,49 @@ object YouTubeApi {
         }
     }
 
-    suspend fun get(url: String, apiKey: String): JSONObject = withContext(Dispatchers.IO) {
-        QuotaTracker.add(1) // anche le richieste fallite consumano quota
+    /** Un canale trovato, con i dati per la scheda di un suggerimento. */
+    data class ChannelInfo(val id: String, val title: String, val avatarUrl: String?, val subscribers: Long?)
+
+    /** Dettagli di fino a 50 canali (channels.list, 1 unità). */
+    suspend fun channelsByIds(apiKey: String, ids: List<String>): List<ChannelInfo> {
+        if (ids.isEmpty()) return emptyList()
+        require(ids.size <= 50)
+        val json = get("$BASE/channels?part=snippet,statistics&id=${ids.joinToString(",")}", apiKey)
+        val items = json.optJSONArray("items") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { i ->
+            val item = items.optJSONObject(i) ?: return@mapNotNull null
+            val sn = item.optJSONObject("snippet") ?: return@mapNotNull null
+            val st = item.optJSONObject("statistics")
+            val thumbs = sn.optJSONObject("thumbnails")
+            val avatar = (thumbs?.optJSONObject("medium") ?: thumbs?.optJSONObject("default"))?.optString("url")
+            ChannelInfo(
+                id = item.getString("id"),
+                title = sn.optString("title"),
+                avatarUrl = avatar?.takeIf { it.isNotEmpty() },
+                subscribers = st?.takeIf { !it.optBoolean("hiddenSubscriberCount") }?.optString("subscriberCount")?.toLongOrNull(),
+            )
+        }
+    }
+
+    /** L'ID del canale con questo @handle, se esiste (channels.list, 1 unità). */
+    suspend fun channelIdForHandle(apiKey: String, handle: String): String? {
+        val h = handle.trim().removePrefix("@").takeIf { it.isNotEmpty() } ?: return null
+        val json = get("$BASE/channels?part=id&forHandle=" + URLEncoder.encode("@$h", "UTF-8"), apiKey)
+        return json.optJSONArray("items")?.optJSONObject(0)?.optString("id")?.takeIf { it.isNotEmpty() }
+    }
+
+    /** Primo canale che risponde a una ricerca (search.list: costa 100 unità, va usata con parsimonia). */
+    suspend fun searchChannel(apiKey: String, query: String): String? {
+        val json = get(
+            "$BASE/search?part=snippet&type=channel&maxResults=1&q=" + URLEncoder.encode(query, "UTF-8"),
+            apiKey, cost = 100,
+        )
+        return json.optJSONArray("items")?.optJSONObject(0)?.optJSONObject("id")?.optString("channelId")
+            ?.takeIf { it.isNotEmpty() }
+    }
+
+    suspend fun get(url: String, apiKey: String, cost: Int = 1): JSONObject = withContext(Dispatchers.IO) {
+        QuotaTracker.add(cost) // anche le richieste fallite consumano quota
         val conn = URL("$url&key=" + URLEncoder.encode(apiKey, "UTF-8")).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 15_000

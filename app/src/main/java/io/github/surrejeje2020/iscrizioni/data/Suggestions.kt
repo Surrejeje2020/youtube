@@ -2,6 +2,8 @@ package io.github.surrejeje2020.iscrizioni.data
 
 import android.content.Context
 import io.github.surrejeje2020.iscrizioni.db.AppDatabase
+import io.github.surrejeje2020.iscrizioni.db.DiscardedChannelEntity
+import io.github.surrejeje2020.iscrizioni.db.SuggestionCardEntity
 import io.github.surrejeje2020.iscrizioni.db.SuggestionRunEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -66,8 +68,90 @@ class SuggestionsRepository private constructor(context: Context) {
             failed(model, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
         }
         run.error?.let { ErrorLog.add("Suggerimenti", it) }
-        return db.suggestions().insert(run)
+        val id = db.suggestions().insert(run)
+        if (run.error == null) verify(id, onProgress)
+        return id
     }
+
+    /**
+     * Fase 11: cerca su YouTube ogni canale proposto e ne fa una scheda.
+     * Prima l'ID o l'@handle (1 unità), poi, solo se serve, una ricerca (100 unità), entro [VERIFY_QUOTA_CAP].
+     * Scarta i canali non trovati, già seguiti, già scartati o doppi.
+     */
+    suspend fun verify(runId: Long, onProgress: (String) -> Unit) {
+        val run = db.suggestions().run(runId) ?: return
+        val suggestions = parse(run.resultJson)
+        val note = try {
+            val key = SecretStore(ctx).flow(ApiKey.YouTube).first()
+                ?: throw SuggestionException("Manca la chiave YouTube: salvala in Impostazioni.")
+            val start = QuotaTracker.sessionUnits
+            val subscribed = db.channels().allNow().map { it.id }.toSet()
+            val discarded = db.suggestions().discardedIds().toSet()
+            var notFound = 0
+            var alreadyFollowed = 0
+            var alreadyDiscarded = 0
+            var skipped = 0
+            val found = linkedMapOf<String, Suggestion>()
+            suggestions.forEachIndexed { i, s ->
+                onProgress("Cerco su YouTube i canali proposti: ${i + 1} di ${suggestions.size}")
+                val id = Regex("UC[A-Za-z0-9_-]{22}").find(s.url)?.value
+                    ?: handleOf(s)?.let { YouTubeApi.channelIdForHandle(key, it) }
+                    ?: if (QuotaTracker.sessionUnits - start + 100 <= VERIFY_QUOTA_CAP) {
+                        YouTubeApi.searchChannel(key, s.name.ifBlank { s.searchQuery })
+                    } else {
+                        skipped++
+                        return@forEachIndexed
+                    }
+                when {
+                    id == null -> notFound++
+                    id in subscribed -> alreadyFollowed++
+                    id in discarded -> alreadyDiscarded++
+                    id !in found -> found[id] = s
+                }
+            }
+            onProgress("Preparo le schede…")
+            val infos = found.keys.toList().chunked(50).flatMap { YouTubeApi.channelsByIds(key, it) }.associateBy { it.id }
+            val recent = infos.keys.associateWith { YouTubeApi.latestLongUploads(key, it, 3).map { r -> r.id } }
+            val titles = recent.values.flatten().chunked(50).flatMap { YouTubeApi.videos(key, it) }.associate { it.id to it.title }
+            val cards = found.mapNotNull { (id, s) ->
+                val info = infos[id] ?: return@mapNotNull null
+                SuggestionCardEntity(
+                    runId = runId, channelId = id, title = info.title, avatarUrl = info.avatarUrl,
+                    subscribers = info.subscribers, reason = s.reason, kind = s.kind,
+                    recentTitles = recent[id].orEmpty().mapNotNull { titles[it] }.joinToString("\n"),
+                )
+            }
+            db.suggestions().insertCards(cards)
+            buildString {
+                append("${suggestions.size} proposte: ${cards.size} trovate su YouTube")
+                if (notFound > 0) append(", $notFound non trovate")
+                if (alreadyFollowed > 0) append(", $alreadyFollowed già seguite")
+                if (alreadyDiscarded > 0) append(", $alreadyDiscarded già scartate")
+                if (skipped > 0) append(", $skipped non cercate (tetto di quota)")
+                append(" · ${QuotaTracker.sessionUnits - start} unità di quota")
+            }
+        } catch (e: SuggestionException) {
+            "Verifica non riuscita: ${e.message}"
+        } catch (e: YouTubeException) {
+            "Verifica non riuscita: ${e.message}"
+        } catch (e: IOException) {
+            "Verifica non riuscita: nessuna connessione."
+        }
+        if (note.startsWith("Verifica non riuscita")) ErrorLog.add("Suggerimenti", note)
+        db.suggestions().setVerifyNote(runId, note)
+    }
+
+    fun cards(runId: Long) = db.suggestions().cards(runId)
+    val discarded = db.suggestions().discarded()
+
+    suspend fun discard(card: SuggestionCardEntity) =
+        db.suggestions().discard(DiscardedChannelEntity(card.channelId, card.title, System.currentTimeMillis()))
+
+    suspend fun restore(channelId: String) = db.suggestions().restore(channelId)
+
+    private fun handleOf(s: Suggestion): String? =
+        s.handle.trim().takeIf { it.isNotEmpty() }
+            ?: Regex("youtube\\.com/@([A-Za-z0-9._-]+)").find(s.url)?.groupValues?.get(1)
 
     private fun failed(model: String, message: String) = SuggestionRunEntity(
         createdAt = System.currentTimeMillis(), model = model, inputTokens = 0, outputTokens = 0,
@@ -169,6 +253,9 @@ class SuggestionsRepository private constructor(context: Context) {
     }
 
     companion object {
+        /** Tetto di quota YouTube per la verifica di una generazione: al massimo 15 ricerche da 100 unità più le altre chiamate. */
+        const val VERIFY_QUOTA_CAP = 1600
+
         private val MODELS_WITH_FALLBACK = setOf(
             "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1",
         )

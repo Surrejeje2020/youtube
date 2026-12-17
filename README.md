@@ -16,8 +16,9 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 7. Novità in stile podcast | completata e verificata (build 17–19) |
 | 8. Esperimento player incorporato | completata e verificata (build 20–22) |
 | 9. Sincronizzazione in background e rifinitura | completata e verificata (build 23–24) |
-| 10. Suggerimenti I: Claude | in corso (build 25: generazione e elenco grezzo) |
-| 11–12 | da fare |
+| 10. Suggerimenti I: Claude | completata e verificata (build 25: idee giudicate buone, circa $0,11 a generazione con Opus) |
+| 11. Suggerimenti II: verifica e schede | in corso (build 26: verifica, schede, scartati, conferma prima di generare) |
+| 12. Suggerimenti automatici e chiusura | da fare (generazione automatica una volta al mese, scelta dell'utente al posto dei 15 giorni) |
 
 ## Decisioni prese
 
@@ -37,6 +38,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 - **Aggiornamento automatico.** WorkManager ogni 4 ore di default (2, 4, 8, 12 o spento), solo con rete e batteria non scarica, senza notifiche. L'esito dell'ultimo giro si vede in Impostazioni.
 - **Log degli errori.** Al massimo 200 righe in un file dell'app (errori.log): sincronizzazioni fallite, pagine dei canali, "Aggiorna" e crash. Prima di scrivere ogni riga, l'app toglie tutto ciò che somiglia a una chiave. Si copia da Impostazioni > Diagnostica.
 - **Suggerimenti (Fase 10).** "Genera suggerimenti" rilegge le iscrizioni con le descrizioni (circa 3 unità di quota), aggiunge 3 titoli recenti per canale presi dal database e chiede a Claude circa 15 canali, metà simili e metà fuori dalla bolla. La risposta è un JSON vincolato da uno schema (`output_config.format`), con effort `high` e i fallback lato server sui modelli che li supportano. Il modello si sceglie in Impostazioni (predefinito `claude-opus-5-5`). Ogni generazione, riuscita o fallita, è salvata in Room con modello, token e costo stimato. Le chiamate usano HTTP diretto, come la prova della chiave: l'SDK Java di Anthropic su Android avrebbe appesantito molto l'APK.
+- **Verifica dei suggerimenti (Fase 11).** Per ogni proposta: prima l'ID del canale o l'@handle (1 unità); se non basta, search.list (100 unità), con un tetto di 1.600 unità per generazione. Vengono scartati i canali non trovati, quelli già seguiti, quelli già scartati e i doppioni. Una scheda sparisce da sola quando l'utente si iscrive al canale o lo scarta; gli scartati si possono ripristinare. Prima di ogni generazione a mano compare una conferma che ricorda il costo (scelta dell'utente).
 - **Riproduzione (esito della Fase 8).** Tre scelte in Impostazioni > Riproduzione, tutte con il player ufficiale: "Dentro l'app" (predefinita, scelta dell'utente), "Scheda di Chrome" e "App YouTube". L'utente vuole evitare di rientrare nell'app YouTube, dove ritrova Shorts e suggerimenti.
   - Build 20: nella WebView YouTube chiedeva "Sign in to confirm you're not a bot". La causa erano i cookie di terze parti, spenti di default nelle WebView; dalla build 21 sono accesi, e il player non può più uscire verso altre pagine.
   - Build 21: entrambe le prove funzionano. La scheda di Chrome usa la pagina /embed con l'accesso già fatto in Chrome.

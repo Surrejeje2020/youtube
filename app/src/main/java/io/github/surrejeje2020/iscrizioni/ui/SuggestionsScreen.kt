@@ -12,7 +12,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import coil3.compose.AsyncImage
+import io.github.surrejeje2020.iscrizioni.db.SuggestionCardEntity
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -58,6 +68,24 @@ class SuggestionsViewModel(app: Application) : AndroidViewModel(app) {
             progress = null
         }
     }
+
+    /** Per le generazioni fatte prima della verifica (build 25). */
+    fun verify(runId: Long) {
+        if (progress != null) return
+        progress = "Preparo…"
+        viewModelScope.launch {
+            repo.verify(runId) { progress = it }
+            progress = null
+        }
+    }
+
+    fun discard(card: SuggestionCardEntity) {
+        viewModelScope.launch { repo.discard(card) }
+    }
+
+    fun restore(channelId: String) {
+        viewModelScope.launch { repo.restore(channelId) }
+    }
 }
 
 private val runTime = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Locale.ITALIAN)
@@ -66,7 +94,7 @@ private fun SuggestionRunEntity.summary(): String = buildString {
     append(runTime.format(Instant.ofEpochMilli(createdAt).atZone(ZoneId.systemDefault())))
     append(" · ").append(model)
     if (error == null) {
-        append(" · ${SuggestionsRepository.parse(resultJson).size} canali")
+        append(" · ${SuggestionsRepository.parse(resultJson).size} proposte")
         append(" · $inputTokens token in, $outputTokens out")
         costUsd?.let { append(" · ≈ $").append(String.format(Locale.US, "%.3f", it)) }
     } else {
@@ -74,24 +102,29 @@ private fun SuggestionRunEntity.summary(): String = buildString {
     }
 }
 
-/** Fase 10: i suggerimenti di Claude, per ora come semplice elenco di testo da giudicare. */
+/** Fasi 10 e 11: i suggerimenti di Claude, verificati su YouTube, come schede da aprire o scartare. */
 @Composable
 fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
+    val context = LocalContext.current
     val runs by vm.repo.runs.collectAsState(initial = emptyList())
     val model by vm.model.collectAsState(initial = SettingsStore.DEFAULT_SUGGESTIONS_MODEL)
+    val discarded by vm.repo.discarded.collectAsState(initial = emptyList())
     val selected = runs.firstOrNull { it.id == vm.selectedId } ?: runs.firstOrNull()
-    val suggestions = remember(selected?.id) { SuggestionsRepository.parse(selected?.resultJson) }
+    val cardsFlow = remember(selected?.id) { selected?.let { vm.repo.cards(it.id) } }
+    val cards by (cardsFlow ?: kotlinx.coroutines.flow.flowOf(emptyList())).collectAsState(initial = emptyList())
     val busy = vm.progress != null
+    var confirm by remember { mutableStateOf(false) }
+    var showDiscarded by remember { mutableStateOf(false) }
+    val lastCost = runs.firstOrNull { it.costUsd != null }?.costUsd
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
                 Text("Suggerimenti", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = vm::generate, enabled = !busy) { Text("Genera suggerimenti") }
+                Button(onClick = { confirm = true }, enabled = !busy) { Text("Genera suggerimenti") }
                 Text(
-                    "Modello: $model (si cambia in Impostazioni). I canali proposti non sono ancora verificati: " +
-                        "qualcuno può essere sbagliato o inventato.",
+                    "Modello: $model (si cambia in Impostazioni).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -104,8 +137,22 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
                 if (selected != null) {
                     Spacer(Modifier.height(16.dp))
                     Text(selected.summary(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    selected.verifyNote?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     selected.error?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    if (selected.error == null && selected.verifyNote == null && !busy) {
+                        OutlinedButton(onClick = { vm.verify(selected.id) }, modifier = Modifier.padding(top = 8.dp)) {
+                            Text("Verifica su YouTube")
+                        }
+                    }
+                    if (selected.verifyNote != null && cards.isEmpty() && !busy) {
+                        Text(
+                            "Nessuna scheda da mostrare: i canali di questa generazione sono stati scartati, seguiti o non trovati.",
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
                     }
                 } else if (!busy) {
                     Spacer(Modifier.height(24.dp))
@@ -113,27 +160,12 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
                 }
             }
         }
-        items(suggestions) { s ->
-            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                SelectionContainer {
-                    Column(Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(s.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            AssistChip(onClick = {}, label = { Text(s.kind) })
-                        }
-                        Text(s.reason, style = MaterialTheme.typography.bodyMedium)
-                        val where = listOf(s.handle, s.url).filter { it.isNotBlank() }.joinToString(" · ")
-                        if (where.isNotEmpty()) {
-                            Text(where, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                        Text(
-                            "Ricerca: ${s.searchQuery}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+        items(cards, key = { it.id }) { card ->
+            SuggestionCard(
+                card,
+                onOpen = { openChannelInYouTube(context, card.channelId) },
+                onDiscard = { vm.discard(card) },
+            )
         }
         if (runs.size > 1) {
             item {
@@ -144,7 +176,7 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp),
                 )
             }
-            items(runs, key = { it.id }) { run ->
+            items(runs, key = { "run-${it.id}" }) { run ->
                 Text(
                     run.summary(),
                     style = MaterialTheme.typography.bodyMedium,
@@ -155,6 +187,98 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
                 HorizontalDivider(Modifier.padding(horizontal = 20.dp))
             }
         }
+        if (discarded.isNotEmpty()) {
+            item {
+                TextButton(
+                    onClick = { showDiscarded = !showDiscarded },
+                    modifier = Modifier.padding(start = 8.dp, top = 16.dp),
+                ) { Text(if (showDiscarded) "Nascondi i canali scartati" else "Canali scartati (${discarded.size})") }
+            }
+            if (showDiscarded) {
+                items(discarded, key = { "discarded-${it.channelId}" }) { d ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(d.title, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { vm.restore(d.channelId) }) { Text("Ripristina") }
+                    }
+                }
+            }
+        }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Generare nuovi suggerimenti?") },
+            text = {
+                Text(
+                    "Costa soldi: la richiesta va a Claude ($model) e si paga con il credito della tua chiave Anthropic" +
+                        (lastCost?.let { ", circa " + String.format(Locale.US, "$%.2f", it) + " come l'ultima volta" } ?: "") +
+                        ". La verifica dei canali usa anche fino a ${SuggestionsRepository.VERIFY_QUOTA_CAP} unità di quota YouTube."
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirm = false; vm.generate() }) { Text("Sì, genera") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annulla") } },
+        )
+    }
+}
+
+@Composable
+private fun SuggestionCard(card: SuggestionCardEntity, onOpen: () -> Unit, onDiscard: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = card.avatarUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp).clip(CircleShape),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(card.title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        card.subscribers?.let { formatSubscribers(it) } ?: "Iscritti nascosti",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                AssistChip(onClick = {}, label = { Text(card.kind) })
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(card.reason, style = MaterialTheme.typography.bodyMedium)
+            if (card.recentTitles.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text("Ultimi video", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                card.recentTitles.lines().forEach {
+                    Text("• $it", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDiscard) { Text("Scarta") }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = onOpen) { Text("Apri su YouTube") }
+            }
+        }
+    }
+}
+
+/** "1,2 mln di iscritti", "45.300 iscritti". */
+fun formatSubscribers(n: Long): String = when {
+    n >= 1_000_000 -> String.format(Locale.ITALIAN, "%.1f mln di iscritti", n / 1_000_000.0)
+    n >= 1_000 -> String.format(Locale.ITALIAN, "%,d iscritti", n)
+    else -> "$n iscritti"
+}
+
+/** Apre la pagina del canale nell'app YouTube (per iscriversi), o nel browser. */
+fun openChannelInYouTube(context: android.content.Context, channelId: String) {
+    val uri = android.net.Uri.parse("https://www.youtube.com/channel/$channelId")
+    val app = android.content.Intent(android.content.Intent.ACTION_VIEW, uri).setPackage("com.google.android.youtube")
+    try {
+        context.startActivity(app)
+    } catch (e: android.content.ActivityNotFoundException) {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
     }
 }
