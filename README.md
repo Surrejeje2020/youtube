@@ -21,7 +21,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 12. Suggerimenti automatici e chiusura | completata e verificata (build 27; l'utente conferma di avere la copia del keystore) |
 | 13. Dopo la specifica: iscriversi e disiscriversi dall'app | completata (build 28: accesso Google; build 29: pulsanti Iscriviti e Disiscriviti; build 30: Disiscriviti anche con pressione lunga nell'elenco Canali) |
 | 14. Dopo la specifica: Guarda dopo, canali dormienti, gruppi | completata (build 31: Guarda dopo; build 32: canali dormienti; build 33: gruppi di canali) |
-| 15. Dopo la specifica: ascolto la sera | in corso (build 34: Ascolta in YouTube Music e modalità sera) |
+| 15. Dopo la specifica: ascolto la sera | completata (build 34: Ascolta in YouTube Music e modalità sera) |
 
 ## Decisioni prese
 
