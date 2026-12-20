@@ -123,6 +123,14 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun openInYouTubeApp(context: Context, video: VideoEntity) {
+        viewModelScope.launch {
+            repo.setWatched(video.id, true)
+            if (video.watchLaterAt != null) repo.setWatchLater(video.id, false)
+            openInYouTube(context, video.id)
+        }
+    }
+
     fun toggleWatchLater(video: VideoEntity) {
         viewModelScope.launch { repo.setWatchLater(video.id, video.watchLaterAt == null) }
     }
@@ -377,6 +385,12 @@ fun VideoCardWithMenu(
             DropdownMenuItem(
                 text = { Text("Listen in YouTube Music") },
                 onClick = { menu = false; vm.openInMusic(context, video) },
+            )
+            // Per i video che YouTube Music rifiuta ("Song unavailable"): con Premium anche l'app YouTube
+            // continua a schermo bloccato.
+            DropdownMenuItem(
+                text = { Text("Open in YouTube app") },
+                onClick = { menu = false; vm.openInYouTubeApp(context, video) },
             )
         }
     }

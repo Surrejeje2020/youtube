@@ -199,6 +199,15 @@ class PlayerActivity : Activity() {
                     topMargin = dp(14); marginStart = dp(8); marginEnd = dp(8)
                 },
             )
+            // Alcuni video YouTube Music non li riproduce ("Song unavailable"): resta l'app YouTube.
+            addView(
+                text("Not available in YouTube Music? Open in YouTube app", 14f, 700, if (dark) 0xFFF37D4E.toInt() else 0xFFC7431A.toInt()).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(12), 0, dp(12))
+                    setOnClickListener { openInYouTube(this@PlayerActivity, videoId); finish() }
+                },
+                LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) },
+            )
         }
         column.addView(header, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(webHolder, LinearLayout.LayoutParams(MATCH, MATCH))

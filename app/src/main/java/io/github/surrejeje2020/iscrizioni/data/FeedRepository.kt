@@ -47,13 +47,13 @@ class FeedRepository private constructor(context: Context) {
     fun videosOfChannel(id: String) = db.videos().ofChannel(id)
 
     /**
-     * Scarica gli ultimi 50 video lunghi di un canale (1 unità) e i dettagli di quelli nuovi (1 unità ogni 50).
+     * Scarica gli ultimi 50 video lunghi e live di un canale (2 unità) e i dettagli di quelli nuovi (1 unità ogni 50).
      * Restituisce null se tutto va bene, altrimenti un messaggio d'errore.
      */
     suspend fun syncChannel(channelId: String, seenBefore: Long? = null): String? {
         val key = SecretStore(ctx).flow(ApiKey.YouTube).first() ?: return "YouTube key missing."
         return try {
-            val refs = YouTubeApi.latestLongUploads(key, channelId, 50)
+            val refs = YouTubeApi.latestLongUploadsAndLives(key, channelId, 50)
             refs.maxOfOrNull { it.publishedAt.toEpochMilli() }?.let { db.channels().bumpLastVideo(channelId, it) }
             val ids = refs.map { it.id }
             val known = db.videos().existing(ids).toSet()
@@ -152,7 +152,7 @@ class FeedRepository private constructor(context: Context) {
         val perChannel = subs.map { sub ->
             async {
                 gate.withPermit {
-                    YouTubeApi.latestLongUploads(key, sub.id).also {
+                    YouTubeApi.latestLongUploadsAndLives(key, sub.id).also {
                         done++
                         _status.value = SyncStatus.Running("Reading channels: $done of ${subs.size}")
                     }

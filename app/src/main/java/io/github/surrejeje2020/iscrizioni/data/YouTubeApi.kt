@@ -87,6 +87,17 @@ object YouTubeApi {
     suspend fun latestLongUploads(apiKey: String, channelId: String, max: Int = 5): List<VideoRef> =
         playlistVideos(apiKey, "UULF" + channelId.removePrefix("UC"), max)
 
+    /**
+     * Video lunghi più dirette concluse: unisce la playlist "UULF" con "UULV" (le live, che YouTube tiene a parte)
+     * e tiene i più recenti. Costa 2 unità. Un canale senza live non ha la playlist UULV: conta come vuota.
+     */
+    suspend fun latestLongUploadsAndLives(apiKey: String, channelId: String, max: Int = 5): List<VideoRef> {
+        val suffix = channelId.removePrefix("UC")
+        val long = playlistVideos(apiKey, "UULF$suffix", max)
+        val lives = playlistVideos(apiKey, "UULV$suffix", max)
+        return (long + lives).distinctBy { it.id }.sortedByDescending { it.publishedAt }.take(max)
+    }
+
     /** Ultimi Shorts di un canale dalla playlist "UUSH": serve solo alla verifica. */
     suspend fun latestShorts(apiKey: String, channelId: String, max: Int = 5): List<VideoRef> =
         playlistVideos(apiKey, "UUSH" + channelId.removePrefix("UC"), max)
