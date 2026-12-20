@@ -50,7 +50,7 @@ class FeedRepository private constructor(context: Context) {
      * Scarica gli ultimi 50 video lunghi di un canale (1 unità) e i dettagli di quelli nuovi (1 unità ogni 50).
      * Restituisce null se tutto va bene, altrimenti un messaggio d'errore.
      */
-    suspend fun syncChannel(channelId: String): String? {
+    suspend fun syncChannel(channelId: String, seenBefore: Long? = null): String? {
         val key = SecretStore(ctx).flow(ApiKey.YouTube).first() ?: return "Manca la chiave YouTube."
         return try {
             val refs = YouTubeApi.latestLongUploads(key, channelId, 50)
@@ -60,9 +60,10 @@ class FeedRepository private constructor(context: Context) {
             val details = ids.filter { it !in known }.chunked(50).flatMap { YouTubeApi.videos(key, it) }
             // I video vecchi scoperti qui, usciti prima dell'ultimo "segna tutto come visto",
             // non sono novità: entrano già visti, così non riempiono la scheda Novità.
-            val allSeenAt = settings.allSeenAt.first()
+            // Per un canale appena seguito (seenBefore) vale lo stesso per i video più vecchi di due settimane.
+            val cutoff = listOfNotNull(settings.allSeenAt.first(), seenBefore).maxOrNull()
             db.videos().insertNew(details.map { v ->
-                v.toEntity().let { e -> if (allSeenAt != null && e.publishedAt <= allSeenAt) e.copy(watched = true) else e }
+                v.toEntity().let { e -> if (cutoff != null && e.publishedAt <= cutoff) e.copy(watched = true) else e }
             })
             null
         } catch (e: YouTubeException) {

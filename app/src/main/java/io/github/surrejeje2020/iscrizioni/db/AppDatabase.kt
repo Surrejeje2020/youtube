@@ -168,6 +168,9 @@ interface ChannelDao {
     @Query("DELETE FROM channels WHERE id NOT IN (:keep)")
     suspend fun deleteOthers(keep: List<String>)
 
+    @Query("DELETE FROM channels WHERE id = :id")
+    suspend fun delete(id: String)
+
     @Query("UPDATE channels SET lastVideoAt = :at WHERE id = :id AND (lastVideoAt IS NULL OR lastVideoAt < :at)")
     suspend fun bumpLastVideo(id: String, at: Long)
 }
@@ -208,6 +211,9 @@ interface VideoDao {
 
     @Query("DELETE FROM videos WHERE channelId NOT IN (:keep)")
     suspend fun deleteOtherChannels(keep: List<String>)
+
+    @Query("DELETE FROM videos WHERE channelId = :channelId")
+    suspend fun deleteChannel(channelId: String)
 }
 
 @Database(
@@ -222,6 +228,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun channels(): ChannelDao
     abstract fun videos(): VideoDao
     abstract fun suggestions(): SuggestionDao
+
+    /** Toglie un canale e i suoi video (dopo una disiscrizione dall'app). */
+    suspend fun removeChannel(id: String) = withTransaction {
+        videos().deleteChannel(id)
+        channels().delete(id)
+    }
 
     /** Sostituisce l'elenco delle iscrizioni, mantenendo le date note e togliendo i canali non più seguiti. */
     suspend fun replaceSubscriptions(subs: List<ChannelEntity>) = withTransaction {
