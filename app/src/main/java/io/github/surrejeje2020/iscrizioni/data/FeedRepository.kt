@@ -77,6 +77,17 @@ class FeedRepository private constructor(context: Context) {
     suspend fun setWatched(videoId: String, watched: Boolean) = db.videos().setWatched(videoId, watched)
 
     val watchLater = db.videos().watchLater()
+
+    // Gruppi di canali (build 33).
+    val groups = db.groups().all()
+    val groupMembers = db.groups().members()
+    fun latestInGroup(groupId: Long, limit: Int, hideWatched: Boolean) = db.videos().latestInGroup(groupId, limit, hideWatched)
+    suspend fun createGroup(name: String): Long = db.groups().insert(io.github.surrejeje2020.iscrizioni.db.ChannelGroupEntity(name = name.trim()))
+    suspend fun deleteGroup(id: Long) = db.deleteGroup(id)
+    suspend fun setInGroup(groupId: Long, channelId: String, inGroup: Boolean) {
+        if (inGroup) db.groups().addMember(io.github.surrejeje2020.iscrizioni.db.GroupMemberEntity(groupId, channelId))
+        else db.groups().removeMember(groupId, channelId)
+    }
     suspend fun setWatchLater(videoId: String, on: Boolean) =
         db.videos().setWatchLater(videoId, if (on) System.currentTimeMillis() else null)
 

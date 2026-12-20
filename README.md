@@ -20,7 +20,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 | 11. Suggerimenti II: verifica e schede | completata e verificata (build 26) |
 | 12. Suggerimenti automatici e chiusura | completata e verificata (build 27; l'utente conferma di avere la copia del keystore) |
 | 13. Dopo la specifica: iscriversi e disiscriversi dall'app | completata (build 28: accesso Google; build 29: pulsanti Iscriviti e Disiscriviti; build 30: Disiscriviti anche con pressione lunga nell'elenco Canali) |
-| 14. Dopo la specifica: Guarda dopo, canali dormienti, gruppi | in corso (build 31: Guarda dopo; build 32: canali dormienti) |
+| 14. Dopo la specifica: Guarda dopo, canali dormienti, gruppi | completata (build 31: Guarda dopo; build 32: canali dormienti; build 33: gruppi di canali) |
 
 ## Decisioni prese
 
@@ -46,6 +46,7 @@ Uso personale: un solo utente, un solo telefono, APK installato a mano e aggiorn
 - **Iscriviti / Disiscriviti (build 29).** "Iscriviti" sulle schede dei suggerimenti (subscriptions.insert, 50 unità); "Disiscriviti" con conferma nella pagina del canale o con una pressione lunga nell'elenco Canali (build 30) (subscriptions.list mine=true, 1 unità, poi delete, 50 unità). Funzionano solo se l'accesso Google è sullo stesso canale delle iscrizioni. Dopo la modifica il database sul telefono si aggiorna subito: il canale nuovo entra con i suoi video (quelli di oltre due settimane già visti), quello lasciato sparisce con i suoi video.
 - **Guarda dopo (build 31).** La pressione lunga su un video apre un menu (visto / non visto, Guarda dopo) in Home, Novità e pagina del canale. In Home il filtro "Guarda dopo" mostra la lista, dall'ultimo aggiunto. È indipendente da "visto": un video esce dalla lista quando lo si apre dall'app o con "Togli da Guarda dopo". Colonna `watchLaterAt` nella tabella videos (database versione 6).
 - **Canali dormienti (build 32).** In Canali il filtro "Dormienti" mostra i canali senza video lunghi da più di 6 mesi (o senza video lunghi), con il numero sul filtro; si combina con ricerca e ordinamenti. La data è quella dell'ultimo video lungo già letto a ogni aggiornamento, quindi nessuna quota in più.
+- **Gruppi di canali (build 33).** In Canali la pressione lunga apre un menu (Gruppi…, Disiscriviti). Da "Gruppi…" si creano, si spuntano e si eliminano i gruppi; un canale può stare in più gruppi e i nomi dei suoi gruppi compaiono sotto il titolo. In Home e Novità una fila di filtri mostra solo i video dei canali di un gruppo; in Novità "segna tutto come visto" vale allora solo per quel gruppo. I gruppi restano sul telefono (tabelle `channel_groups` e `channel_group_members`, database versione 7) e non vanno su YouTube.
 - **Riproduzione (esito della Fase 8).** Tre scelte in Impostazioni > Riproduzione, tutte con il player ufficiale: "Dentro l'app" (predefinita, scelta dell'utente), "Scheda di Chrome" e "App YouTube". L'utente vuole evitare di rientrare nell'app YouTube, dove ritrova Shorts e suggerimenti.
   - Build 20: nella WebView YouTube chiedeva "Sign in to confirm you're not a bot". La causa erano i cookie di terze parti, spenti di default nelle WebView; dalla build 21 sono accesi, e il player non può più uscire verso altre pagine.
   - Build 21: entrambe le prove funzionano. La scheda di Chrome usa la pagina /embed con l'accesso già fatto in Chrome.

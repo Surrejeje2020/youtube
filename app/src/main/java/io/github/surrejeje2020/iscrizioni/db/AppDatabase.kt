@@ -85,6 +85,44 @@ data class DiscardedChannelEntity(
     val discardedAt: Long,
 )
 
+/** Un gruppo di canali creato dall'utente (resta sul telefono). */
+@Entity(tableName = "channel_groups")
+data class ChannelGroupEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+)
+
+/** Un canale dentro un gruppo. Un canale può stare in più gruppi. */
+@Entity(tableName = "channel_group_members", primaryKeys = ["groupId", "channelId"], indices = [Index("channelId")])
+data class GroupMemberEntity(
+    val groupId: Long,
+    val channelId: String,
+)
+
+@Dao
+interface GroupDao {
+    @Query("SELECT * FROM channel_groups ORDER BY name COLLATE NOCASE")
+    fun all(): Flow<List<ChannelGroupEntity>>
+
+    @Query("SELECT * FROM channel_group_members")
+    fun members(): Flow<List<GroupMemberEntity>>
+
+    @Insert
+    suspend fun insert(group: ChannelGroupEntity): Long
+
+    @Query("DELETE FROM channel_groups WHERE id = :id")
+    suspend fun deleteGroup(id: Long)
+
+    @Query("DELETE FROM channel_group_members WHERE groupId = :id")
+    suspend fun deleteMembersOf(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMember(member: GroupMemberEntity)
+
+    @Query("DELETE FROM channel_group_members WHERE groupId = :groupId AND channelId = :channelId")
+    suspend fun removeMember(groupId: Long, channelId: String)
+}
+
 /** Titolo di un video con il suo canale: serve al prompt dei suggerimenti. */
 data class ChannelTitle(val channelId: String, val title: String)
 
@@ -198,6 +236,17 @@ interface VideoDao {
     @Query("SELECT COUNT(*) FROM videos WHERE watched = 0")
     fun unwatchedCount(): Flow<Int>
 
+    /** Gli ultimi video dei canali di un gruppo (Home con un gruppo scelto). */
+    @Query(
+        """
+        SELECT * FROM videos
+        WHERE channelId IN (SELECT channelId FROM channel_group_members WHERE groupId = :groupId)
+          AND (:hideWatched = 0 OR watched = 0)
+        ORDER BY publishedAt DESC LIMIT :limit
+        """
+    )
+    fun latestInGroup(groupId: Long, limit: Int, hideWatched: Boolean): Flow<List<VideoEntity>>
+
     /** La lista "Guarda dopo", dall'ultimo aggiunto. */
     @Query("SELECT * FROM videos WHERE watchLaterAt IS NOT NULL ORDER BY watchLaterAt DESC")
     fun watchLater(): Flow<List<VideoEntity>>
@@ -229,14 +278,22 @@ interface VideoDao {
     entities = [
         ChannelEntity::class, VideoEntity::class, SuggestionRunEntity::class,
         SuggestionCardEntity::class, DiscardedChannelEntity::class,
+        ChannelGroupEntity::class, GroupMemberEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun channels(): ChannelDao
     abstract fun videos(): VideoDao
     abstract fun suggestions(): SuggestionDao
+    abstract fun groups(): GroupDao
+
+    /** Elimina un gruppo: i canali restano seguiti, perdono solo l'etichetta. */
+    suspend fun deleteGroup(id: Long) = withTransaction {
+        groups().deleteMembersOf(id)
+        groups().deleteGroup(id)
+    }
 
     /** Toglie un canale e i suoi video (dopo una disiscrizione dall'app). */
     suspend fun removeChannel(id: String) = withTransaction {
@@ -303,11 +360,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `channel_groups` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `channel_group_members` (`groupId` INTEGER NOT NULL, `channelId` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`groupId`, `channelId`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_channel_group_members_channelId` ON `channel_group_members` (`channelId`)")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build().also { instance = it }
         }
     }

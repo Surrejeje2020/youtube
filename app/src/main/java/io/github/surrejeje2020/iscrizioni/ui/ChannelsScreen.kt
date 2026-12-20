@@ -16,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,6 +108,14 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
     val scope = rememberCoroutineScope()
     var askUnsubscribe by remember { mutableStateOf<ChannelWithStats?>(null) }
     var unsubscribing by remember { mutableStateOf<String?>(null) }
+    var groupsFor by remember { mutableStateOf<ChannelWithStats?>(null) }
+    val groups by vm.repo.groups.collectAsState(initial = emptyList())
+    val members by vm.repo.groupMembers.collectAsState(initial = emptyList())
+    // Nomi dei gruppi di ogni canale, da mostrare sotto il titolo.
+    val groupNames = remember(groups, members) {
+        val names = groups.associate { it.id to it.name }
+        members.groupBy { it.channelId }.mapValues { (_, ms) -> ms.mapNotNull { names[it.groupId] }.sorted() }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -155,7 +165,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
         }
         if (dormantOnly) {
             Text(
-                "Canali senza video lunghi da più di 6 mesi. Tieni premuto un canale per disiscriverti.",
+                "Canali senza video lunghi da più di 6 mesi. Tieni premuto un canale e scegli Disiscriviti.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -182,18 +192,19 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                         item,
                         busy = unsubscribing == item.channel.id,
                         onClick = { openChannel = item.channel.id },
-                        onLongClick = {
-                            if (unsubscribing == null) {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                askUnsubscribe = item
-                            }
-                        },
+                        groupNames = groupNames[item.channel.id].orEmpty(),
+                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                        onGroups = { groupsFor = item },
+                        onUnsubscribe = { if (unsubscribing == null) askUnsubscribe = item },
                     )
                 }
             }
         }
     }
 
+    groupsFor?.let { item ->
+        GroupsDialog(item.channel.id, item.channel.title, vm, onDismiss = { groupsFor = null })
+    }
     askUnsubscribe?.let { item ->
         val title = item.channel.title
         UnsubscribeDialog(
@@ -218,33 +229,49 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChannelRow(item: ChannelWithStats, busy: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ChannelRow(
+    item: ChannelWithStats,
+    busy: Boolean,
+    groupNames: List<String>,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit,
+    onGroups: () -> Unit,
+    onUnsubscribe: () -> Unit,
+) {
     val ch = item.channel
-    Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AsyncImage(
-            model = ch.avatarUrl,
-            contentDescription = null,
-            modifier = Modifier.size(44.dp).clip(CircleShape),
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                ch.lastVideoAt?.let { "Ultimo video: ${timeAgo(Instant.ofEpochMilli(it))}" } ?: "Nessun video lungo trovato",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Gruppi…") }, onClick = { menu = false; onGroups() })
+            DropdownMenuItem(text = { Text("Disiscriviti") }, onClick = { menu = false; onUnsubscribe() })
         }
-        if (busy) {
-            Spacer(Modifier.width(8.dp))
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        } else if (item.unwatched > 0) {
-            Spacer(Modifier.width(8.dp))
-            Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                Text("${item.unwatched}", modifier = Modifier.padding(horizontal = 2.dp))
+        Row(
+            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { onLongPress(); menu = true }).padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AsyncImage(
+                model = ch.avatarUrl,
+                contentDescription = null,
+                modifier = Modifier.size(44.dp).clip(CircleShape),
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    (ch.lastVideoAt?.let { "Ultimo video: ${timeAgo(Instant.ofEpochMilli(it))}" } ?: "Nessun video lungo trovato") +
+                        (if (groupNames.isEmpty()) "" else " · " + groupNames.joinToString(", ")),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (busy) {
+                Spacer(Modifier.width(8.dp))
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else if (item.unwatched > 0) {
+                Spacer(Modifier.width(8.dp))
+                Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                    Text("${item.unwatched}", modifier = Modifier.padding(horizontal = 2.dp))
+                }
             }
         }
     }

@@ -55,7 +55,16 @@ import java.util.Locale
 @Composable
 fun NovitaScreen(vm: FeedViewModel = viewModel()) {
     val context = LocalContext.current
-    val allVideos by vm.repo.unwatched.collectAsState(initial = null)
+    val unwatched by vm.repo.unwatched.collectAsState(initial = null)
+    val groups by vm.repo.groups.collectAsState(initial = emptyList())
+    val members by vm.repo.groupMembers.collectAsState(initial = emptyList())
+    var groupPick by rememberSaveable { mutableStateOf<Long?>(null) }
+    val group = groupPick?.takeIf { id -> groups.any { it.id == id } }
+    // Con un gruppo scelto, Novità mostra solo i video dei suoi canali (e "segna tutto" vale solo per quelli).
+    val allVideos = remember(unwatched, members, group) {
+        if (group == null) unwatched
+        else members.filter { it.groupId == group }.map { it.channelId }.toSet().let { ids -> unwatched?.filter { it.channelId in ids } }
+    }
     var channelFilter by rememberSaveable { mutableStateOf<String?>(null) }
     // Canali con video da vedere, i più carichi per primi.
     val channelsWithNew = remember(allVideos) {
@@ -91,6 +100,7 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
         }
+        GroupChips(groups, group) { groupPick = it; channelFilter = null }
         if (channelsWithNew.size > 1) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -148,6 +158,7 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
                     when {
                         activeFilter != null && list.size == 1 -> "Il video di $channelTitle diventa visto."
                         activeFilter != null -> "I ${list.size} video di $channelTitle diventano visti. Gli altri canali restano come sono."
+                        group != null -> "I ${list.size} video di questo gruppo diventano visti. Gli altri canali restano come sono."
                         list.size == 1 -> "Il video in Novità diventa visto."
                         else -> "I ${list.size} video in Novità diventano visti. Dopo compariranno solo i video nuovi."
                     }
@@ -155,7 +166,7 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (activeFilter == null) vm.markAllWatched(list) else vm.markChannelWatched(list)
+                    if (activeFilter == null && group == null) vm.markAllWatched(list) else vm.markChannelWatched(list)
                     confirmAll = false
                 }) { Text("Segna come visti") }
             },

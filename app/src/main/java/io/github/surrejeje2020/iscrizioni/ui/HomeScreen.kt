@@ -96,6 +96,19 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.setWatched(video.id, !video.watched) }
     }
 
+    /** Crea un gruppo e ci mette subito il canale da cui lo si è creato. */
+    fun createGroupWith(name: String, channelId: String) {
+        viewModelScope.launch { repo.setInGroup(repo.createGroup(name), channelId, true) }
+    }
+
+    fun deleteGroup(id: Long) {
+        viewModelScope.launch { repo.deleteGroup(id) }
+    }
+
+    fun setInGroup(groupId: Long, channelId: String, inGroup: Boolean) {
+        viewModelScope.launch { repo.setInGroup(groupId, channelId, inGroup) }
+    }
+
     fun toggleWatchLater(video: VideoEntity) {
         viewModelScope.launch { repo.setWatchLater(video.id, video.watchLaterAt == null) }
     }
@@ -128,9 +141,21 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 fun HomeScreen(vm: FeedViewModel = viewModel()) {
     val context = LocalContext.current
     val hideWatched by vm.repo.hideWatched.collectAsState(initial = false)
-    val videosFlow = remember(hideWatched) { vm.repo.latestVideos(FeedRepository.FEED_SIZE, hideWatched) }
+    val groups by vm.repo.groups.collectAsState(initial = emptyList())
+    val members by vm.repo.groupMembers.collectAsState(initial = emptyList())
+    var groupPick by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Se il gruppo scelto è stato eliminato, il filtro si toglie da solo.
+    val group = groupPick?.takeIf { id -> groups.any { it.id == id } }
+    val videosFlow = remember(hideWatched, group) {
+        if (group == null) vm.repo.latestVideos(FeedRepository.FEED_SIZE, hideWatched)
+        else vm.repo.latestInGroup(group, FeedRepository.FEED_SIZE, hideWatched)
+    }
     val latest by videosFlow.collectAsState(initial = null)
-    val later by vm.repo.watchLater.collectAsState(initial = emptyList())
+    val allLater by vm.repo.watchLater.collectAsState(initial = emptyList())
+    val later = remember(allLater, members, group) {
+        if (group == null) allLater
+        else members.filter { it.groupId == group }.map { it.channelId }.toSet().let { ids -> allLater.filter { it.channelId in ids } }
+    }
     var showLater by rememberSaveable { mutableStateOf(false) }
     val videos = if (showLater) later else latest
     val status by vm.repo.status.collectAsState()
@@ -164,6 +189,7 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                 label = { Text(if (later.isEmpty()) "Guarda dopo" else "Guarda dopo · ${later.size}") },
             )
         }
+        GroupChips(groups, group) { groupPick = it }
         SyncBanner(status, onRetry = vm::refresh)
         PullToRefreshBox(isRefreshing = syncing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
             val list = videos
@@ -171,7 +197,14 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                 list == null -> Unit
                 list.isEmpty() && showLater -> CenteredBox {
                     Text(
-                        "Guarda dopo è vuota. Tieni premuto un video e scegli \"Guarda dopo\".",
+                        if (group != null) "Nessun video di questo gruppo in Guarda dopo."
+                        else "Guarda dopo è vuota. Tieni premuto un video e scegli \"Guarda dopo\".",
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                list.isEmpty() && group != null -> CenteredBox {
+                    Text(
+                        "Nessun video da mostrare per questo gruppo. Aggiungi canali al gruppo da Canali, tenendo premuto un canale.",
                         textAlign = TextAlign.Center,
                     )
                 }
