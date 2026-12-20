@@ -103,10 +103,10 @@ private fun ErrorLogView() {
         OutlinedButton(
             enabled = lines.isNotEmpty(),
             onClick = {
-                val text = "Iscrizioni ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}), " +
+                val text = "RossTube ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}), " +
                     "Android ${Build.VERSION.RELEASE}\n" + lines.joinToString("\n")
                 val cm = context.getSystemService(ClipboardManager::class.java)
-                cm.setPrimaryClip(ClipData.newPlainText("Iscrizioni log", text))
+                cm.setPrimaryClip(ClipData.newPlainText("RossTube log", text))
                 copied = true
             },
         ) { Text(if (copied) "Copied" else "Copy log") }
