@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Settings", eyebrow = "Iscrizioni")
+        ScreenHeader("Settings", eyebrow = "RossTube")
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp)) {
             SectionTitle("Your channel")
             MyChannelSection()
