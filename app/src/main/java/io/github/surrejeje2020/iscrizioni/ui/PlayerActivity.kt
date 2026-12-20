@@ -4,10 +4,19 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -27,11 +36,16 @@ class PlayerActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var web: WebView
     private var fullscreenView: View? = null
+    private lateinit var buttons: LinearLayout
+    private var nightOverlay: View? = null
+    private lateinit var videoId: String
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val videoId = intent.getStringExtra(EXTRA_VIDEO_ID)?.takeIf { ID_PATTERN.matches(it) } ?: return finish()
+        videoId = intent.getStringExtra(EXTRA_VIDEO_ID)?.takeIf { ID_PATTERN.matches(it) } ?: return finish()
+        // Finché il player è aperto lo schermo non si spegne da solo.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -72,12 +86,94 @@ class PlayerActivity : Activity() {
                 }
             }
         }
-        root.addView(web, ViewGroup.LayoutParams(MATCH, MATCH))
+        root.addView(web, FrameLayout.LayoutParams(MATCH, MATCH))
+        buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(pill("Ascolta in YouTube Music") { openInYouTubeMusic(this@PlayerActivity, videoId); finish() })
+            addView(pill("Modalità sera") { startNightMode() })
+        }
+        root.addView(
+            buttons,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(72) },
+        )
         setContentView(root)
+        applyLayout()
 
         // YouTube chiede che il player incorporato dichiari da dove viene (Referer):
         // la pagina usa come indirizzo base l'identificativo dell'app.
         web.loadDataWithBaseURL(ORIGIN, playerHtml(videoId), "text/html", "utf-8", null)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::web.isInitialized) applyLayout()
+    }
+
+    /** In verticale il video sta in alto a 16:9 con i pulsanti sotto; in orizzontale occupa tutto lo schermo. */
+    private fun applyLayout() {
+        val portrait = resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+        val width = resources.displayMetrics.widthPixels
+        web.layoutParams = if (portrait) {
+            FrameLayout.LayoutParams(MATCH, width * 9 / 16, Gravity.CENTER_VERTICAL)
+        } else {
+            FrameLayout.LayoutParams(MATCH, MATCH)
+        }
+        buttons.visibility = if (portrait) View.VISIBLE else View.GONE
+    }
+
+    private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    private fun pill(label: String, onClick: () -> Unit) = TextView(this).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setPadding(dp(24), dp(12), dp(24), dp(12))
+        background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(0x33FFFFFF) }
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dp(12) }
+    }
+
+    /**
+     * Modalità sera: luminosità al minimo, un velo scuro sopra il player (che resta visibile)
+     * e i tocchi bloccati. Si esce con un doppio tocco.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun startNightMode() {
+        if (nightOverlay != null) return
+        window.attributes = window.attributes.apply { screenBrightness = 0.01f }
+        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                stopNightMode()
+                return true
+            }
+        })
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(0x99000000.toInt())
+            isClickable = true
+            setOnTouchListener { _, ev -> detector.onTouchEvent(ev); true }
+            addView(
+                TextView(this@PlayerActivity).apply {
+                    text = "Modalità sera · doppio tocco per uscire"
+                    setTextColor(0x88FFFFFF.toInt())
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(48) },
+            )
+        }
+        root.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        nightOverlay = overlay
+    }
+
+    private fun stopNightMode() {
+        nightOverlay?.let { root.removeView(it) }
+        nightOverlay = null
+        window.attributes = window.attributes.apply {
+            screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
     }
 
     override fun onPause() {
@@ -100,7 +196,12 @@ class PlayerActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (fullscreenView != null) web.webChromeClient?.onHideCustomView() else super.onBackPressed()
+        when {
+            // In modalità sera il tasto Indietro non chiude il player per sbaglio.
+            nightOverlay != null -> Toast.makeText(this, "Doppio tocco per uscire dalla modalità sera.", Toast.LENGTH_SHORT).show()
+            fullscreenView != null -> web.webChromeClient?.onHideCustomView()
+            else -> super.onBackPressed()
+        }
     }
 
     private fun playerHtml(videoId: String) = """

@@ -109,6 +109,15 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.setInGroup(groupId, channelId, inGroup) }
     }
 
+    /** Apre il video in YouTube Music (con Premium continua a schermo bloccato). */
+    fun openInMusic(context: Context, video: VideoEntity) {
+        viewModelScope.launch {
+            repo.setWatched(video.id, true)
+            if (video.watchLaterAt != null) repo.setWatchLater(video.id, false)
+            openInYouTubeMusic(context, video.id)
+        }
+    }
+
     fun toggleWatchLater(video: VideoEntity) {
         viewModelScope.launch { repo.setWatchLater(video.id, video.watchLaterAt == null) }
     }
@@ -267,6 +276,7 @@ fun SyncBanner(status: SyncStatus, onRetry: () -> Unit) {
 @Composable
 fun VideoCardWithMenu(video: VideoEntity, vm: FeedViewModel, onClick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     Box {
         VideoCard(
@@ -285,6 +295,10 @@ fun VideoCardWithMenu(video: VideoEntity, vm: FeedViewModel, onClick: () -> Unit
             DropdownMenuItem(
                 text = { Text(if (video.watchLaterAt == null) "Guarda dopo" else "Togli da Guarda dopo") },
                 onClick = { menu = false; vm.toggleWatchLater(video) },
+            )
+            DropdownMenuItem(
+                text = { Text("Ascolta in YouTube Music") },
+                onClick = { menu = false; vm.openInMusic(context, video) },
             )
         }
     }
@@ -347,6 +361,20 @@ fun VideoCard(video: VideoEntity, onClick: () -> Unit, onLongClick: () -> Unit) 
 private fun CenteredBox(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) { content() }
+    }
+}
+
+/**
+ * Apre il video nell'app YouTube Music: con YouTube Premium lì continua anche a schermo bloccato.
+ * Se YouTube Music non c'è, si apre il link nel browser.
+ */
+fun openInYouTubeMusic(context: Context, videoId: String) {
+    val uri = android.net.Uri.parse("https://music.youtube.com/watch?v=$videoId")
+    val app = android.content.Intent(android.content.Intent.ACTION_VIEW, uri).setPackage("com.google.android.apps.youtube.music")
+    try {
+        context.startActivity(app)
+    } catch (e: android.content.ActivityNotFoundException) {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
     }
 }
 
