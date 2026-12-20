@@ -45,11 +45,11 @@ fun MyChannelSection() {
         scope.launch {
             try {
                 val key = secrets.flow(ApiKey.YouTube).first()
-                    ?: error("Prima salva la chiave YouTube Data API qui sotto.")
+                    ?: error("First save the YouTube Data API key below.")
                 settings.setMyChannel(YouTubeApi.findChannel(key, input))
                 input = ""
             } catch (e: java.io.IOException) {
-                errorMsg = "Nessuna connessione: controlla la rete e riprova."
+                errorMsg = "No connection: check the network and try again."
             } catch (e: Exception) {
                 errorMsg = e.message ?: e.javaClass.simpleName
             }
@@ -59,27 +59,27 @@ fun MyChannelSection() {
 
     val current = channel
     if (current != null) {
-        Text("Canale: ${current.title.ifEmpty { current.id }}", style = MaterialTheme.typography.bodyLarge)
+        Text("Channel: ${current.title.ifEmpty { current.id }}", style = MaterialTheme.typography.bodyLarge)
         Text(current.id, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(4.dp))
-        TextButton(onClick = { scope.launch { settings.setMyChannel(null) } }) { Text("Cambia canale") }
+        TextButton(onClick = { scope.launch { settings.setMyChannel(null) } }) { Text("Change channel") }
     } else {
         Text(
-            "Il canale di cui leggere le iscrizioni: scrivi il suo @handle o incolla il link.",
+            "The channel whose subscriptions to read: type its @handle or paste its link.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = input,
             onValueChange = { input = it; errorMsg = null },
-            label = { Text("@handle o link del canale") },
+            label = { Text("Channel @handle or link") },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = ::save, enabled = input.isNotBlank() && !busy) { Text(if (busy) "Cerco…" else "Salva") }
+            Button(onClick = ::save, enabled = input.isNotBlank() && !busy) { Text(if (busy) "Searching…" else "Save") }
         }
     }
     errorMsg?.let {

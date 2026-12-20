@@ -65,7 +65,7 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
             Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Indietro") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
             AsyncImage(
                 model = channel?.avatarUrl,
                 contentDescription = null,
@@ -79,13 +79,13 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                videos?.let { Text("${it.size} video salvati", style = MaterialTheme.typography.bodySmall) }
+                videos?.let { Text("${it.size} saved videos", style = MaterialTheme.typography.bodySmall) }
             }
             if (loading || unsubscribing) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             } else {
                 IconButton(onClick = { confirmUnsubscribe = true }) {
-                    Icon(Icons.Outlined.PersonRemove, contentDescription = "Disiscriviti")
+                    Icon(Icons.Outlined.PersonRemove, contentDescription = "Unsubscribe")
                 }
             }
         }
@@ -102,7 +102,7 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
             list == null -> Unit
             list.isEmpty() && loading -> Unit
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                Text("Questo canale non ha video lunghi.", textAlign = TextAlign.Center)
+                Text("This channel has no long videos.", textAlign = TextAlign.Center)
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.id }, contentType = { "video" }) { video ->
@@ -124,7 +124,7 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
                     val error = Subscriptions.unsubscribe(context, channelId)
                     unsubscribing = false
                     if (error == null) {
-                        android.widget.Toast.makeText(context, "Non segui più $title.", android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(context, "You no longer follow $title.", android.widget.Toast.LENGTH_LONG).show()
                         onBack()
                     } else {
                         errorMsg = error
@@ -140,9 +140,9 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
 fun UnsubscribeDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Disiscriverti da $title?") },
-        text = { Text("Il canale sparisce dall'app e dalle tue iscrizioni su YouTube, insieme ai suoi video salvati.") },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Disiscriviti") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+        title = { Text("Unsubscribe from $title?") },
+        text = { Text("The channel disappears from the app and from your YouTube subscriptions, with its saved videos.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Unsubscribe") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

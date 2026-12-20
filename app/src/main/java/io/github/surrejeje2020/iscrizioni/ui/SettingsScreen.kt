@@ -34,27 +34,27 @@ fun SettingsScreen() {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
     ) {
-        Text("Impostazioni", style = MaterialTheme.typography.headlineMedium)
+        Text("Settings", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(24.dp))
-        SectionTitle("Il tuo canale")
+        SectionTitle("Your channel")
         MyChannelSection()
         Spacer(Modifier.height(32.dp))
-        SectionTitle("Accesso Google")
+        SectionTitle("Google sign-in")
         GoogleAccountSection()
         Spacer(Modifier.height(32.dp))
-        SectionTitle("Chiavi API")
+        SectionTitle("API keys")
         ApiKeysSection()
         Spacer(Modifier.height(32.dp))
-        SectionTitle("Suggerimenti")
+        SectionTitle("Discover")
         SuggestionsSettingsSection()
         Spacer(Modifier.height(32.dp))
-        SectionTitle("Aggiornamento automatico")
+        SectionTitle("Automatic refresh")
         BackgroundSyncSection()
         Spacer(Modifier.height(32.dp))
-        SectionTitle("Riproduzione")
+        SectionTitle("Playback")
         PlayerSection()
         Spacer(Modifier.height(32.dp))
-        SectionTitle("Diagnostica")
+        SectionTitle("Diagnostics")
         DiagnosticsSection()
         Spacer(Modifier.height(32.dp))
         SectionTitle("App")
@@ -82,41 +82,41 @@ private fun UpdateSection() {
     fun checkForUpdate() {
         // Il permesso "installa app sconosciute" si concede una sola volta.
         if (!context.packageManager.canRequestPackageInstalls()) {
-            status = "Consenti a Iscrizioni di installare app, poi torna qui e premi di nuovo Aggiorna."
+            status = "Allow Iscrizioni to install apps, then come back and tap Update again."
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
             )
             return
         }
         busy = true
-        status = "Controllo aggiornamenti…"
+        status = "Checking for updates…"
         progress = null
         scope.launch {
             try {
                 val release = Updater.latestRelease()
                 if (release.versionCode <= BuildConfig.VERSION_CODE) {
-                    status = "Sei aggiornato."
+                    status = "You're up to date."
                 } else {
-                    status = "Scarico la build ${release.versionCode}…"
+                    status = "Downloading build ${release.versionCode}…"
                     progress = 0f
                     val apk = Updater.download(context, release) { p -> progress = p }
                     progress = null
-                    status = "Conferma l'installazione."
+                    status = "Confirm the installation."
                     Updater.install(context, apk)
                 }
             } catch (e: Exception) {
                 progress = null
-                status = "Errore: ${e.message ?: e.javaClass.simpleName}"
-                io.github.surrejeje2020.iscrizioni.data.ErrorLog.add("Aggiorna app", "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+                status = "Error: ${e.message ?: e.javaClass.simpleName}"
+                io.github.surrejeje2020.iscrizioni.data.ErrorLog.add("Update app", "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
             } finally {
                 busy = false
             }
         }
     }
 
-    Text("Versione ${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}", style = MaterialTheme.typography.bodyLarge)
+    Text("Version ${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}", style = MaterialTheme.typography.bodyLarge)
     Spacer(Modifier.height(12.dp))
-    Button(onClick = ::checkForUpdate, enabled = !busy) { Text("Aggiorna") }
+    Button(onClick = ::checkForUpdate, enabled = !busy) { Text("Refresh") }
     progress?.let {
         Spacer(Modifier.height(12.dp))
         LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth())

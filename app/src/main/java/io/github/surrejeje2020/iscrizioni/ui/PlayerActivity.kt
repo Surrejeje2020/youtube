@@ -67,7 +67,7 @@ class PlayerActivity : Activity() {
                 // La pagina non deve mai uscire dal player (per esempio verso la pagina di accesso).
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (request.isForMainFrame) {
-                        Toast.makeText(this@PlayerActivity, "Qui si guarda solo il video.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@PlayerActivity, "Only the video plays here.", Toast.LENGTH_SHORT).show()
                         return true
                     }
                     return false
@@ -90,8 +90,8 @@ class PlayerActivity : Activity() {
         buttons = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(pill("Ascolta in YouTube Music") { openInYouTubeMusic(this@PlayerActivity, videoId); finish() })
-            addView(pill("Modalità sera") { startNightMode() })
+            addView(pill("Listen in YouTube Music") { openInYouTubeMusic(this@PlayerActivity, videoId); finish() })
+            addView(pill("Night mode") { startNightMode() })
         }
         root.addView(
             buttons,
@@ -156,7 +156,7 @@ class PlayerActivity : Activity() {
             setOnTouchListener { _, ev -> detector.onTouchEvent(ev); true }
             addView(
                 TextView(this@PlayerActivity).apply {
-                    text = "Modalità sera · doppio tocco per uscire"
+                    text = "Night mode · double-tap to exit"
                     setTextColor(0x88FFFFFF.toInt())
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 },
@@ -198,7 +198,7 @@ class PlayerActivity : Activity() {
     override fun onBackPressed() {
         when {
             // In modalità sera il tasto Indietro non chiude il player per sbaglio.
-            nightOverlay != null -> Toast.makeText(this, "Doppio tocco per uscire dalla modalità sera.", Toast.LENGTH_SHORT).show()
+            nightOverlay != null -> Toast.makeText(this, "Double-tap to exit night mode.", Toast.LENGTH_SHORT).show()
             fullscreenView != null -> web.webChromeClient?.onHideCustomView()
             else -> super.onBackPressed()
         }

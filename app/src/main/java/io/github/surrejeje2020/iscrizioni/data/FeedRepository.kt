@@ -51,7 +51,7 @@ class FeedRepository private constructor(context: Context) {
      * Restituisce null se tutto va bene, altrimenti un messaggio d'errore.
      */
     suspend fun syncChannel(channelId: String, seenBefore: Long? = null): String? {
-        val key = SecretStore(ctx).flow(ApiKey.YouTube).first() ?: return "Manca la chiave YouTube."
+        val key = SecretStore(ctx).flow(ApiKey.YouTube).first() ?: return "YouTube key missing."
         return try {
             val refs = YouTubeApi.latestLongUploads(key, channelId, 50)
             refs.maxOfOrNull { it.publishedAt.toEpochMilli() }?.let { db.channels().bumpLastVideo(channelId, it) }
@@ -67,10 +67,10 @@ class FeedRepository private constructor(context: Context) {
             })
             null
         } catch (e: YouTubeException) {
-            (e.message ?: "Errore YouTube.").also { ErrorLog.add("Pagina canale", it) }
+            (e.message ?: "YouTube error.").also { ErrorLog.add("Channel page", it) }
         } catch (e: java.io.IOException) {
-            ErrorLog.add("Pagina canale", "Rete: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
-            "Nessuna connessione: mostro i video salvati."
+            ErrorLog.add("Channel page", "Network: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
+            "No connection: showing saved videos."
         }
     }
 
@@ -93,7 +93,7 @@ class FeedRepository private constructor(context: Context) {
 
     suspend fun markWatched(ids: List<String>) = ids.chunked(500).forEach { db.videos().markWatched(it) }
 
-    /** "Segna tutto come visto": i video indicati diventano visti e si ricorda il momento. */
+    /** "Mark all as watched": i video indicati diventano visti e si ricorda il momento. */
     suspend fun markAllWatched(ids: List<String>) {
         ids.chunked(500).forEach { db.videos().markWatched(it) }
         settings.setAllSeenAt(System.currentTimeMillis())
@@ -107,28 +107,28 @@ class FeedRepository private constructor(context: Context) {
      * Sincronizza con YouTube. Se una sincronizzazione è già in corso, non ne parte un'altra.
      * L'elenco delle iscrizioni si rilegge al massimo una volta al giorno, salvo forceSubscriptions.
      */
-    suspend fun sync(forceSubscriptions: Boolean = false, source: String = "Aggiornamento") {
+    suspend fun sync(forceSubscriptions: Boolean = false, source: String = "Refresh") {
         if (mutex.isLocked) return
         mutex.withLock {
             val key = SecretStore(ctx).flow(ApiKey.YouTube).first()
             val me = settings.myChannel.first()
             if (key == null || me == null) {
-                _status.value = SyncStatus.Failed("In Impostazioni salva la chiave YouTube e il tuo canale.")
-                ErrorLog.add(source, "Manca la chiave YouTube o il canale.")
+                _status.value = SyncStatus.Failed("In Settings, save your YouTube key and your channel.")
+                ErrorLog.add(source, "YouTube key or channel missing.")
                 return
             }
             val before = QuotaTracker.sessionUnits
-            _status.value = SyncStatus.Running("Leggo le iscrizioni…")
+            _status.value = SyncStatus.Running("Reading subscriptions…")
             try {
                 syncWith(key, me.id, forceSubscriptions)
                 settings.setLastSync(System.currentTimeMillis(), QuotaTracker.sessionUnits - before)
                 _status.value = SyncStatus.Idle
             } catch (e: YouTubeException) {
-                _status.value = SyncStatus.Failed(e.message ?: "Errore YouTube.")
-                ErrorLog.add(source, e.message ?: "Errore YouTube.")
+                _status.value = SyncStatus.Failed(e.message ?: "YouTube error.")
+                ErrorLog.add(source, e.message ?: "YouTube error.")
             } catch (e: java.io.IOException) {
-                _status.value = SyncStatus.Failed("Nessuna connessione: mostro gli ultimi dati salvati.")
-                ErrorLog.add(source, "Rete: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
+                _status.value = SyncStatus.Failed("No connection: showing the last saved data.")
+                ErrorLog.add(source, "Network: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
             } catch (e: Exception) {
                 _status.value = SyncStatus.Failed(e.message ?: e.javaClass.simpleName)
                 ErrorLog.add(source, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
@@ -154,7 +154,7 @@ class FeedRepository private constructor(context: Context) {
                 gate.withPermit {
                     YouTubeApi.latestLongUploads(key, sub.id).also {
                         done++
-                        _status.value = SyncStatus.Running("Leggo i canali: $done di ${subs.size}")
+                        _status.value = SyncStatus.Running("Reading channels: $done of ${subs.size}")
                     }
                 }.let { sub.id to it }
             }

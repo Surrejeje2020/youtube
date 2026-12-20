@@ -15,9 +15,9 @@ private val Context.settingsStore: DataStore<Preferences> by preferencesDataStor
 
 /** Dove si apre un video. */
 enum class PlayerMode(val label: String) {
-    YouTubeApp("App YouTube"),
-    InApp("Dentro l'app"),
-    ChromeTab("Scheda di Chrome"),
+    YouTubeApp("YouTube app"),
+    InApp("In the app"),
+    ChromeTab("Chrome tab"),
 }
 
 /** Impostazioni non segrete. */

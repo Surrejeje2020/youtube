@@ -59,10 +59,10 @@ import java.time.Instant
 
 /** Ordinamenti dell'elenco dei canali. */
 enum class ChannelSort(val label: String) {
-    UltimoVideo("Ultimo video"),
-    Nome("Nome"),
-    Silenziosi("Silenziosi da più tempo"),
-    NonVisti("Più non visti"),
+    UltimoVideo("Latest video"),
+    Nome("Name"),
+    Silenziosi("Quiet the longest"),
+    NonVisti("Most unwatched"),
 }
 
 private fun List<ChannelWithStats>.sortedBy(sort: ChannelSort): List<ChannelWithStats> {
@@ -123,28 +123,28 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Canali", style = MaterialTheme.typography.headlineMedium)
+                Text("Channels", style = MaterialTheme.typography.headlineMedium)
                 all?.let {
                     val shown = channels?.size ?: 0
                     Text(
-                        if (query.isBlank() && !dormantOnly) "${it.size} iscrizioni" else "$shown di ${it.size} iscrizioni",
+                        if (query.isBlank() && !dormantOnly) "${it.size} subscriptions" else "$shown of ${it.size} subscriptions",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
             IconButton(onClick = vm::refreshSubscriptions, enabled = !syncing) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Aggiorna")
+                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh")
             }
         }
         SyncBanner(status, onRetry = vm::refreshSubscriptions)
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Cerca un canale") },
+            placeholder = { Text("Search a channel") },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Cancella")
+                    Icon(Icons.Outlined.Close, contentDescription = "Clear")
                 }
             },
             singleLine = true,
@@ -157,7 +157,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
             FilterChip(
                 selected = dormantOnly,
                 onClick = { dormantOnly = !dormantOnly },
-                label = { Text("Dormienti · $dormantCount") },
+                label = { Text("Dormant · $dormantCount") },
             )
             ChannelSort.entries.forEach { s ->
                 FilterChip(selected = sort == s, onClick = { sort = s }, label = { Text(s.label) })
@@ -165,7 +165,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
         }
         if (dormantOnly) {
             Text(
-                "Canali senza video lunghi da più di 6 mesi. Tieni premuto un canale e scegli Disiscriviti.",
+                "Channels with no long videos for over 6 months. Long-press a channel and choose Unsubscribe.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -179,10 +179,10 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
             }
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    if (query.isNotBlank()) "Nessun canale contiene \"${query.trim()}\"."
-                    else if (dormantOnly) "Nessun canale dormiente: tutti hanno pubblicato negli ultimi 6 mesi."
-                    else "Nessuna iscrizione salvata. Se non l'hai ancora fatto, in Impostazioni salva la chiave " +
-                        "YouTube e il tuo canale, poi premi Aggiorna qui in alto.",
+                    if (query.isNotBlank()) "No channel contains \"${query.trim()}\"."
+                    else if (dormantOnly) "No dormant channels: all of them posted in the last 6 months."
+                    else "No subscriptions saved. If you haven't yet, in Settings save your YouTube " +
+                        "key and your channel, then tap Refresh up here.",
                     textAlign = TextAlign.Center,
                 )
             }
@@ -218,7 +218,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                     unsubscribing = null
                     android.widget.Toast.makeText(
                         context,
-                        error ?: "Non segui più $title.",
+                        error ?: "You no longer follow $title.",
                         android.widget.Toast.LENGTH_LONG,
                     ).show()
                 }
@@ -242,8 +242,8 @@ private fun ChannelRow(
     var menu by remember { mutableStateOf(false) }
     Box {
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("Gruppi…") }, onClick = { menu = false; onGroups() })
-            DropdownMenuItem(text = { Text("Disiscriviti") }, onClick = { menu = false; onUnsubscribe() })
+            DropdownMenuItem(text = { Text("Groups…") }, onClick = { menu = false; onGroups() })
+            DropdownMenuItem(text = { Text("Unsubscribe") }, onClick = { menu = false; onUnsubscribe() })
         }
         Row(
             Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { onLongPress(); menu = true }).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -258,7 +258,7 @@ private fun ChannelRow(
             Column(Modifier.weight(1f)) {
                 Text(ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    (ch.lastVideoAt?.let { "Ultimo video: ${timeAgo(Instant.ofEpochMilli(it))}" } ?: "Nessun video lungo trovato") +
+                    (ch.lastVideoAt?.let { "Latest video ${timeAgo(Instant.ofEpochMilli(it))}" } ?: "No long videos found") +
                         (if (groupNames.isEmpty()) "" else " · " + groupNames.joinToString(", ")),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

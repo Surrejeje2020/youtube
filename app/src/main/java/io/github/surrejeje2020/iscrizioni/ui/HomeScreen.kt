@@ -180,22 +180,22 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
             IconButton(onClick = { vm.setHideWatched(!hideWatched) }) {
                 Icon(
                     if (hideWatched) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = if (hideWatched) "Mostra i visti" else "Nascondi i visti",
+                    contentDescription = if (hideWatched) "Show watched" else "Hide watched",
                 )
             }
             IconButton(onClick = vm::refresh, enabled = !syncing) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Aggiorna")
+                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh")
             }
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterChip(selected = !showLater, onClick = { showLater = false }, label = { Text("Ultimi video") })
+            FilterChip(selected = !showLater, onClick = { showLater = false }, label = { Text("Latest") })
             FilterChip(
                 selected = showLater,
                 onClick = { showLater = true },
-                label = { Text(if (later.isEmpty()) "Guarda dopo" else "Guarda dopo · ${later.size}") },
+                label = { Text(if (later.isEmpty()) "Watch later" else "Watch later · ${later.size}") },
             )
         }
         GroupChips(groups, group) { groupPick = it }
@@ -206,22 +206,22 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                 list == null -> Unit
                 list.isEmpty() && showLater -> CenteredBox {
                     Text(
-                        if (group != null) "Nessun video di questo gruppo in Guarda dopo."
-                        else "Guarda dopo è vuota. Tieni premuto un video e scegli \"Guarda dopo\".",
+                        if (group != null) "No videos from this group in Watch later."
+                        else "Watch later is empty. Long-press a video and choose \"Watch later\".",
                         textAlign = TextAlign.Center,
                     )
                 }
                 list.isEmpty() && group != null -> CenteredBox {
                     Text(
-                        "Nessun video da mostrare per questo gruppo. Aggiungi canali al gruppo da Canali, tenendo premuto un canale.",
+                        "No videos for this group. Add channels to it from Channels by long-pressing a channel.",
                         textAlign = TextAlign.Center,
                     )
                 }
                 list.isEmpty() && syncing -> CenteredBox { CircularProgressIndicator() }
                 list.isEmpty() -> CenteredBox {
                     Text(
-                        if (hideWatched) "Hai visto tutto. Tocca l'occhio in alto per mostrare anche i video visti."
-                        else "Nessun video salvato. Trascina verso il basso per aggiornare.",
+                        if (hideWatched) "You've seen everything. Tap the eye up top to show watched videos too."
+                        else "No saved videos. Pull down to refresh.",
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -232,7 +232,7 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                     item {
                         Text(
                             lastSync?.let {
-                                "Aggiornato ${timeAgo(Instant.ofEpochMilli(it.at))} · ultimo aggiornamento: ${it.units} unità di quota"
+                                "Refreshed ${timeAgo(Instant.ofEpochMilli(it.at))} · last refresh: ${it.units} quota units"
                             } ?: "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -266,7 +266,7 @@ fun SyncBanner(status: SyncStatus, onRetry: () -> Unit) {
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onRetry) { Text("Riprova") }
+            TextButton(onClick = onRetry) { Text("Retry") }
         }
         SyncStatus.Idle -> Unit
     }
@@ -289,15 +289,15 @@ fun VideoCardWithMenu(video: VideoEntity, vm: FeedViewModel, onClick: () -> Unit
         )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
-                text = { Text(if (video.watched) "Segna come non visto" else "Segna come visto") },
+                text = { Text(if (video.watched) "Mark as unwatched" else "Mark as watched") },
                 onClick = { menu = false; vm.toggleWatched(video) },
             )
             DropdownMenuItem(
-                text = { Text(if (video.watchLaterAt == null) "Guarda dopo" else "Togli da Guarda dopo") },
+                text = { Text(if (video.watchLaterAt == null) "Watch later" else "Remove from Watch later") },
                 onClick = { menu = false; vm.toggleWatchLater(video) },
             )
             DropdownMenuItem(
-                text = { Text("Ascolta in YouTube Music") },
+                text = { Text("Listen in YouTube Music") },
                 onClick = { menu = false; vm.openInMusic(context, video) },
             )
         }
@@ -320,7 +320,7 @@ fun VideoCard(video: VideoEntity, onClick: () -> Unit, onLongClick: () -> Unit) 
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
-            val labels = listOfNotNull("VISTO".takeIf { video.watched }, "GUARDA DOPO".takeIf { video.watchLaterAt != null })
+            val labels = listOfNotNull("VISTO".takeIf { video.watched }, "WATCH LATER".takeIf { video.watchLaterAt != null })
             if (labels.isNotEmpty()) {
                 Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     labels.forEach { label ->
@@ -414,11 +414,11 @@ fun timeAgo(at: Instant, now: Instant = Instant.now()): String {
     val d = Duration.between(at, now)
     val minutes = d.toMinutes()
     return when {
-        minutes < 1 -> "adesso"
-        minutes < 60 -> if (minutes == 1L) "1 minuto fa" else "$minutes minuti fa"
-        d.toHours() < 24 -> if (d.toHours() == 1L) "1 ora fa" else "${d.toHours()} ore fa"
-        d.toDays() < 30 -> if (d.toDays() == 1L) "ieri" else "${d.toDays()} giorni fa"
-        d.toDays() < 365 -> (d.toDays() / 30).let { if (it == 1L) "1 mese fa" else "$it mesi fa" }
-        else -> (d.toDays() / 365).let { if (it == 1L) "1 anno fa" else "$it anni fa" }
+        minutes < 1 -> "just now"
+        minutes < 60 -> if (minutes == 1L) "1 min ago" else "$minutes min ago"
+        d.toHours() < 24 -> if (d.toHours() == 1L) "1 h ago" else "${d.toHours()} h ago"
+        d.toDays() < 30 -> if (d.toDays() == 1L) "yesterday" else "${d.toDays()} days ago"
+        d.toDays() < 365 -> (d.toDays() / 30).let { if (it == 1L) "1 month ago" else "$it months ago" }
+        else -> (d.toDays() / 365).let { if (it == 1L) "1 year ago" else "$it years ago" }
     }
 }

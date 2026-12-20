@@ -33,9 +33,9 @@ object Updater {
         try {
             when (val code = conn.responseCode) {
                 200 -> Unit
-                404 -> error("Nessuna release trovata su GitHub.")
-                403, 429 -> error("GitHub ha limitato le richieste: riprova tra qualche minuto.")
-                else -> error("GitHub ha risposto con errore $code.")
+                404 -> error("No release found on GitHub.")
+                403, 429 -> error("GitHub is rate limiting: try again in a few minutes.")
+                else -> error("GitHub replied with error $code.")
             }
             val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val assets = json.getJSONArray("assets")
@@ -49,7 +49,7 @@ object Updater {
                     apkSize = a.optLong("size", -1),
                 )
             }
-            error("L'ultima release non contiene un APK.")
+            error("The latest release has no APK.")
         } finally {
             conn.disconnect()
         }
@@ -67,7 +67,7 @@ object Updater {
                 readTimeout = 60_000
             }
             try {
-                if (conn.responseCode != 200) error("Download fallito (errore ${conn.responseCode}).")
+                if (conn.responseCode != 200) error("Download failed (error ${conn.responseCode}).")
                 val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.apkSize
                 conn.inputStream.use { input ->
                     out.outputStream().use { output ->

@@ -63,7 +63,7 @@ class SuggestionsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun generate() {
         if (progress != null) return
-        progress = "Preparo…"
+        progress = "Preparing…"
         viewModelScope.launch {
             selectedId = repo.generate { progress = it }
             progress = null
@@ -73,7 +73,7 @@ class SuggestionsViewModel(app: Application) : AndroidViewModel(app) {
     /** Per le generazioni fatte prima della verifica (build 25). */
     fun verify(runId: Long) {
         if (progress != null) return
-        progress = "Preparo…"
+        progress = "Preparing…"
         viewModelScope.launch {
             repo.verify(runId) { progress = it }
             progress = null
@@ -92,7 +92,7 @@ class SuggestionsViewModel(app: Application) : AndroidViewModel(app) {
             subscribing = subscribing - card.channelId
             android.widget.Toast.makeText(
                 getApplication(),
-                error ?: "Iscritto a ${card.title}: lo trovi in Canali.",
+                error ?: "Subscribed to ${card.title}: it's in Channels.",
                 android.widget.Toast.LENGTH_LONG,
             ).show()
         }
@@ -107,18 +107,18 @@ class SuggestionsViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private val runTime = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Locale.ITALIAN)
+private val runTime = DateTimeFormatter.ofPattern("MMM d, yyyy, HH:mm", Locale.ENGLISH)
 
 private fun SuggestionRunEntity.summary(): String = buildString {
     append(runTime.format(Instant.ofEpochMilli(createdAt).atZone(ZoneId.systemDefault())))
     append(" · ").append(model)
-    if (automatic) append(" · automatica")
+    if (automatic) append(" · automatic")
     if (error == null) {
-        append(" · ${SuggestionsRepository.parse(resultJson).size} proposte")
+        append(" · ${SuggestionsRepository.parse(resultJson).size} suggestions")
         append(" · $inputTokens token in, $outputTokens out")
         costUsd?.let { append(" · ≈ $").append(String.format(Locale.US, "%.3f", it)) }
     } else {
-        append(" · errore")
+        append(" · error")
     }
 }
 
@@ -140,11 +140,11 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
-                Text("Suggerimenti", style = MaterialTheme.typography.headlineMedium)
+                Text("Discover", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { confirm = true }, enabled = !busy) { Text("Genera suggerimenti") }
+                Button(onClick = { confirm = true }, enabled = !busy) { Text("Generate suggestions") }
                 Text(
-                    "Modello: $model (si cambia in Impostazioni).",
+                    "Model: $model (change it in Settings).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -165,18 +165,18 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
                     }
                     if (selected.error == null && selected.verifyNote == null && !busy) {
                         OutlinedButton(onClick = { vm.verify(selected.id) }, modifier = Modifier.padding(top = 8.dp)) {
-                            Text("Verifica su YouTube")
+                            Text("Verify on YouTube")
                         }
                     }
                     if (selected.verifyNote != null && cards.isEmpty() && !busy) {
                         Text(
-                            "Nessuna scheda da mostrare: i canali di questa generazione sono stati scartati, seguiti o non trovati.",
+                            "No cards to show: this run's channels were dismissed, followed or not found.",
                             modifier = Modifier.padding(top = 12.dp),
                         )
                     }
                 } else if (!busy) {
                     Spacer(Modifier.height(24.dp))
-                    Text("Ancora nessun suggerimento. Tocca \"Genera suggerimenti\".")
+                    Text("No suggestions yet. Tap \"Generate suggestions\".")
                 }
             }
         }
@@ -192,7 +192,7 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
         if (runs.size > 1) {
             item {
                 Text(
-                    "Generazioni precedenti",
+                    "Previous runs",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp),
@@ -214,7 +214,7 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
                 TextButton(
                     onClick = { showDiscarded = !showDiscarded },
                     modifier = Modifier.padding(start = 8.dp, top = 16.dp),
-                ) { Text(if (showDiscarded) "Nascondi i canali scartati" else "Canali scartati (${discarded.size})") }
+                ) { Text(if (showDiscarded) "Hide dismissed channels" else "Dismissed channels (${discarded.size})") }
             }
             if (showDiscarded) {
                 items(discarded, key = { "discarded-${it.channelId}" }) { d ->
@@ -223,7 +223,7 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(d.title, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { vm.restore(d.channelId) }) { Text("Ripristina") }
+                        TextButton(onClick = { vm.restore(d.channelId) }) { Text("Restore") }
                     }
                 }
             }
@@ -234,16 +234,16 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Generare nuovi suggerimenti?") },
+            title = { Text("Generate new suggestions?") },
             text = {
                 Text(
-                    "Costa soldi: la richiesta va a Claude ($model) e si paga con il credito della tua chiave Anthropic" +
-                        (lastCost?.let { ", circa " + String.format(Locale.US, "$%.2f", it) + " come l'ultima volta" } ?: "") +
-                        ". La verifica dei canali usa anche fino a ${SuggestionsRepository.VERIFY_QUOTA_CAP} unità di quota YouTube."
+                    "This costs money: the request goes to Claude ($model) and is paid with your Anthropic key's credit" +
+                        (lastCost?.let { ", about " + String.format(Locale.US, "$%.2f", it) + " like last time" } ?: "") +
+                        ". Verifying the channels also uses up to ${SuggestionsRepository.VERIFY_QUOTA_CAP} YouTube quota units."
                 )
             },
-            confirmButton = { TextButton(onClick = { confirm = false; vm.generate() }) { Text("Sì, genera") } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annulla") } },
+            confirmButton = { TextButton(onClick = { confirm = false; vm.generate() }) { Text("Yes, generate") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )
     }
 }
@@ -268,39 +268,46 @@ private fun SuggestionCard(
                 Column(Modifier.weight(1f)) {
                     Text(card.title, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        card.subscribers?.let { formatSubscribers(it) } ?: "Iscritti nascosti",
+                        card.subscribers?.let { formatSubscribers(it) } ?: "Subscribers hidden",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                AssistChip(onClick = {}, label = { Text(card.kind) })
+                AssistChip(onClick = {}, label = { Text(kindLabel(card.kind)) })
             }
             Spacer(Modifier.height(8.dp))
             Text(card.reason, style = MaterialTheme.typography.bodyMedium)
             if (card.recentTitles.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                Text("Ultimi video", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("Latest", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 card.recentTitles.lines().forEach {
                     Text("• $it", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDiscard, enabled = !subscribing) { Text("Scarta") }
+                TextButton(onClick = onDiscard, enabled = !subscribing) { Text("Dismiss") }
                 TextButton(onClick = onOpen) { Text("YouTube") }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = onSubscribe, enabled = !subscribing) {
-                    Text(if (subscribing) "Iscrizione…" else "Iscriviti")
+                    Text(if (subscribing) "Subscribing…" else "Subscribe")
                 }
             }
         }
     }
 }
 
-/** "1,2 mln di iscritti", "45.300 iscritti". */
+/** Kind of suggestion, in English also for runs made before the app switched language. */
+private fun kindLabel(kind: String) = when (kind) {
+    "simile", "similar" -> "Similar"
+    "fuori dalla bolla", "outside the bubble" -> "Outside your bubble"
+    else -> kind
+}
+
+/** "1.2M subscribers", "45,300 subscribers". */
 fun formatSubscribers(n: Long): String = when {
-    n >= 1_000_000 -> String.format(Locale.ITALIAN, "%.1f mln di iscritti", n / 1_000_000.0)
-    n >= 1_000 -> String.format(Locale.ITALIAN, "%,d iscritti", n)
-    else -> "$n iscritti"
+    n >= 1_000_000 -> String.format(Locale.ENGLISH, "%.1fM subscribers", n / 1_000_000.0)
+    n >= 1_000 -> String.format(Locale.ENGLISH, "%,d subscribers", n)
+    else -> "$n subscribers"
 }
 
 /** Apre la pagina del canale nell'app YouTube, o nel browser, per dare un'occhiata prima di iscriversi. */

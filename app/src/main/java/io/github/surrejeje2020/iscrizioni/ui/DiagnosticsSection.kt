@@ -52,13 +52,13 @@ fun DiagnosticsSection() {
         report = null
         scope.launch {
             report = try {
-                val key = SecretStore(context).flow(ApiKey.YouTube).first() ?: error("Manca la chiave YouTube.")
-                val channel = SettingsStore(context).myChannel.first() ?: error("Manca il tuo canale.")
+                val key = SecretStore(context).flow(ApiKey.YouTube).first() ?: error("YouTube key missing.")
+                val channel = SettingsStore(context).myChannel.first() ?: error("Your channel is missing.")
                 val before = QuotaTracker.sessionUnits
                 shortsCheck(key, channel.id) { progress = it } +
-                    "\nQuota usata dalla verifica: ${QuotaTracker.sessionUnits - before} unità."
+                    "\nQuota used by the check: ${QuotaTracker.sessionUnits - before} units."
             } catch (e: java.io.IOException) {
-                "Nessuna connessione: controlla la rete e riprova."
+                "No connection: check the network and try again."
             } catch (e: Exception) {
                 e.message ?: e.javaClass.simpleName
             }
@@ -68,17 +68,17 @@ fun DiagnosticsSection() {
     }
 
     val lastSync by remember { SettingsStore(context) }.lastSync.collectAsState(initial = null)
-    Text("Versione ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyLarge)
+    Text("Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyLarge)
     Text(
-        lastSync?.let { "Ultimo aggiornamento: ${timeAgo(java.time.Instant.ofEpochMilli(it.at))}, ${it.units} unità di quota" }
-            ?: "Nessun aggiornamento ancora.",
+        lastSync?.let { "Last refresh: ${timeAgo(java.time.Instant.ofEpochMilli(it.at))}, ${it.units} quota units" }
+            ?: "No refresh yet.",
         style = MaterialTheme.typography.bodyLarge,
     )
     Spacer(Modifier.height(8.dp))
-    Text("Quota YouTube usata oggi (stima): $used su 10.000 unità", style = MaterialTheme.typography.bodyLarge)
-    Text("Si azzera a mezzanotte, ora del Pacifico (le 9 in Italia).", style = MaterialTheme.typography.bodySmall)
+    Text("YouTube quota used today (estimate): $used of 10,000 units", style = MaterialTheme.typography.bodyLarge)
+    Text("Resets at midnight Pacific time (9 am in Italy).", style = MaterialTheme.typography.bodySmall)
     Spacer(Modifier.height(12.dp))
-    OutlinedButton(onClick = ::runCheck, enabled = !running) { Text(if (running) "Verifica in corso…" else "Verifica Shorts") }
+    OutlinedButton(onClick = ::runCheck, enabled = !running) { Text(if (running) "Checking…" else "Shorts check") }
     progress?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     report?.let {
         Spacer(Modifier.height(8.dp))
@@ -95,7 +95,7 @@ private fun ErrorLogView() {
     val lines by ErrorLog.lines.collectAsState()
     var copied by remember { mutableStateOf(false) }
     Text(
-        if (lines.isEmpty()) "Log degli errori: vuoto" else "Log degli errori: ${lines.size} righe",
+        if (lines.isEmpty()) "Error log: empty" else "Error log: ${lines.size} lines",
         style = MaterialTheme.typography.bodyLarge,
     )
     Spacer(Modifier.height(8.dp))
@@ -106,11 +106,11 @@ private fun ErrorLogView() {
                 val text = "Iscrizioni ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}), " +
                     "Android ${Build.VERSION.RELEASE}\n" + lines.joinToString("\n")
                 val cm = context.getSystemService(ClipboardManager::class.java)
-                cm.setPrimaryClip(ClipData.newPlainText("Log Iscrizioni", text))
+                cm.setPrimaryClip(ClipData.newPlainText("Iscrizioni log", text))
                 copied = true
             },
-        ) { Text(if (copied) "Copiato" else "Copia log") }
-        OutlinedButton(enabled = lines.isNotEmpty(), onClick = { ErrorLog.clear(); copied = false }) { Text("Svuota") }
+        ) { Text(if (copied) "Copied" else "Copy log") }
+        OutlinedButton(enabled = lines.isNotEmpty(), onClick = { ErrorLog.clear(); copied = false }) { Text("Clear") }
     }
     if (lines.isNotEmpty()) {
         Spacer(Modifier.height(8.dp))
@@ -123,7 +123,7 @@ private fun ErrorLogView() {
         }
         if (lines.size > 20) {
             Text(
-                "Qui vedi gli ultimi 20; \"Copia log\" li copia tutti.",
+                "Showing the last 20; \"Copy log\" copies them all.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -146,7 +146,7 @@ private suspend fun shortsCheck(key: String, myChannelId: String, onProgress: (S
                 val long = YouTubeApi.latestLongUploads(key, sub.channelId, 10)
                 val shorts = YouTubeApi.latestShorts(key, sub.channelId, 50).map { it.id }.toSet()
                 done++
-                onProgress("Canali controllati: $done di ${subs.size}")
+                onProgress("Channels checked: $done of ${subs.size}")
                 PerChannel(sub.title, long, shorts)
             }
         }
@@ -160,18 +160,18 @@ private suspend fun shortsCheck(key: String, myChannelId: String, onProgress: (S
     val short = suspectIds.chunked(50).flatMap { YouTubeApi.videos(key, it) }.filter { it.durationSeconds in 1..180 }
 
     buildString {
-        appendLine("Canali controllati: ${subs.size} (di cui $withShorts pubblicano Shorts).")
-        appendLine("Video lunghi controllati: ${results.sumOf { it.long.size }}.")
+        appendLine("Channels checked: ${subs.size} ($withShorts of them post Shorts).")
+        appendLine("Long videos checked: ${results.sumOf { it.long.size }}.")
         if (leaked.isEmpty()) {
-            appendLine("✓ Nessuno Short nella playlist dei video lunghi.")
+            appendLine("✓ No Shorts in the long-video playlist.")
         } else {
-            appendLine("✗ Shorts trovati nella playlist dei video lunghi: ${leaked.size}")
+            appendLine("✗ Shorts found in the long-video playlist: ${leaked.size}")
             leaked.take(10).forEach { (ch, id) -> appendLine("  • $ch: youtu.be/$id") }
         }
         if (short.isEmpty()) {
-            append("✓ Nessun video lungo sotto i 3 minuti nei canali con Shorts.")
+            append("✓ No long videos under 3 minutes in channels with Shorts.")
         } else {
-            appendLine("Video lunghi sotto i 3 minuti (da controllare a mano): ${short.size}")
+            appendLine("Long videos under 3 minutes (check by hand): ${short.size}")
             short.take(10).forEach { append("  • ${it.channelTitle}: ${it.title} (${formatDuration(it.durationSeconds)}) youtu.be/${it.id}\n") }
         }
     }.trimEnd()

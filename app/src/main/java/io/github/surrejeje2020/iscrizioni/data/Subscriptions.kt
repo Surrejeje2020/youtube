@@ -16,7 +16,7 @@ object Subscriptions {
     private const val NEW_CHANNEL_SEEN_MS = 14L * 24 * 60 * 60 * 1000
 
     /** subscriptions.insert (50 unità). Restituisce null se va bene, altrimenti il messaggio d'errore. */
-    suspend fun subscribe(context: Context, channelId: String, title: String, avatarUrl: String?): String? = attempt(context, "Iscrizione") {
+    suspend fun subscribe(context: Context, channelId: String, title: String, avatarUrl: String?): String? = attempt(context, "Subscribe") {
         val body = JSONObject().put(
             "snippet",
             JSONObject().put("resourceId", JSONObject().put("kind", "youtube#channel").put("channelId", channelId)),
@@ -32,7 +32,7 @@ object Subscriptions {
     }
 
     /** Trova l'iscrizione (1 unità) e la cancella (50 unità). */
-    suspend fun unsubscribe(context: Context, channelId: String): String? = attempt(context, "Disiscrizione") {
+    suspend fun unsubscribe(context: Context, channelId: String): String? = attempt(context, "Unsubscribe") {
         val found = GoogleAuth.authGet(
             context,
             "$API?part=id&mine=true&forChannelId=" + URLEncoder.encode(channelId, "UTF-8"),
@@ -46,19 +46,19 @@ object Subscriptions {
 
     private suspend fun attempt(context: Context, where: String, block: suspend () -> Unit): String? {
         val google = SettingsStore(context).googleChannel.first()
-            ?: return "Prima accedi con Google in Impostazioni."
+            ?: return "First sign in with Google in Settings."
         val mine = SettingsStore(context).myChannel.first()
         if (mine != null && mine.id != google.id) {
-            return "L'accesso Google è sul canale ${google.title}, non su ${mine.title}: rifai l'accesso in Impostazioni."
+            return "Google sign-in is on channel ${google.title}, not ${mine.title}: sign in again in Settings."
         }
         return try {
             block()
             null
         } catch (e: GoogleAuthException) {
-            (e.message ?: "Errore Google.").also { ErrorLog.add(where, it) }
+            (e.message ?: "Google error.").also { ErrorLog.add(where, it) }
         } catch (e: java.io.IOException) {
-            ErrorLog.add(where, "Rete: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
-            "Nessuna connessione: riprova."
+            ErrorLog.add(where, "Network: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
+            "No connection: try again."
         }
     }
 }

@@ -34,7 +34,7 @@ object GoogleAuth {
     /** Apre la pagina di accesso di Google. */
     suspend fun start(context: Context) {
         val clientId = SettingsStore(context).oauthClientId.first()
-            ?: throw GoogleAuthException("Prima incolla l'ID client OAuth qui sopra e salvalo.")
+            ?: throw GoogleAuthException("First paste the OAuth client ID above and save it.")
         val verifier = randomString(64)
         val state = randomString(24)
         // Verifier e state servono al ritorno, anche se nel frattempo Android ha chiuso l'app.
@@ -64,13 +64,13 @@ object GoogleAuth {
         val state = prefs.getString("state", null)
         prefs.edit().clear().apply()
         redirect.getQueryParameter("error")?.let {
-            throw GoogleAuthException(if (it == "access_denied") "Accesso annullato." else "Google ha risposto: $it")
+            throw GoogleAuthException(if (it == "access_denied") "Sign-in cancelled." else "Google replied: $it")
         }
-        val code = redirect.getQueryParameter("code") ?: throw GoogleAuthException("Google non ha restituito il codice.")
+        val code = redirect.getQueryParameter("code") ?: throw GoogleAuthException("Google did not return a code.")
         if (verifier == null || state == null || redirect.getQueryParameter("state") != state) {
-            throw GoogleAuthException("Risposta di Google non riconosciuta: riprova l'accesso.")
+            throw GoogleAuthException("Unrecognised reply from Google: sign in again.")
         }
-        val clientId = SettingsStore(context).oauthClientId.first() ?: throw GoogleAuthException("Manca l'ID client.")
+        val clientId = SettingsStore(context).oauthClientId.first() ?: throw GoogleAuthException("Client ID missing.")
         val json = postForm(
             "https://oauth2.googleapis.com/token",
             mapOf(
@@ -79,7 +79,7 @@ object GoogleAuth {
             ),
         )
         val refresh = json.optString("refresh_token").takeIf { it.isNotEmpty() }
-            ?: throw GoogleAuthException("Google non ha dato un token duraturo: disconnetti e riprova.")
+            ?: throw GoogleAuthException("Google gave no long-lived token: disconnect and try again.")
         SecretStore(context).save(REFRESH_TOKEN, refresh)
         remember(json)
         val channel = myChannel(context)
@@ -91,8 +91,8 @@ object GoogleAuth {
     suspend fun token(context: Context): String {
         accessToken?.let { (t, exp) -> if (System.currentTimeMillis() < exp) return t }
         val refresh = SecretStore(context).flow(REFRESH_TOKEN).first()
-            ?: throw GoogleAuthException("Accedi con Google in Impostazioni.")
-        val clientId = SettingsStore(context).oauthClientId.first() ?: throw GoogleAuthException("Manca l'ID client.")
+            ?: throw GoogleAuthException("Sign in with Google in Settings.")
+        val clientId = SettingsStore(context).oauthClientId.first() ?: throw GoogleAuthException("Client ID missing.")
         val json = postForm(
             "https://oauth2.googleapis.com/token",
             mapOf("client_id" to clientId, "refresh_token" to refresh, "grant_type" to "refresh_token"),
@@ -104,7 +104,7 @@ object GoogleAuth {
     suspend fun myChannel(context: Context): YouTubeApi.Channel {
         val json = authGet(context, "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")
         val item = json.optJSONArray("items")?.optJSONObject(0)
-            ?: throw GoogleAuthException("Questo account non ha un canale YouTube: rifai l'accesso e scegli il canale giusto.")
+            ?: throw GoogleAuthException("This account has no YouTube channel: sign in again and pick the right channel.")
         return YouTubeApi.Channel(item.getString("id"), item.optJSONObject("snippet")?.optString("title").orEmpty())
     }
 
@@ -119,7 +119,7 @@ object GoogleAuth {
 
     private fun remember(json: JSONObject): String {
         val token = json.optString("access_token").takeIf { it.isNotEmpty() }
-            ?: throw GoogleAuthException("Google non ha dato un token di accesso.")
+            ?: throw GoogleAuthException("Google gave no access token.")
         val seconds = json.optLong("expires_in", 3600)
         accessToken = token to (System.currentTimeMillis() + (seconds - 60) * 1000)
         return token
@@ -150,7 +150,7 @@ object GoogleAuth {
                     ?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (code !in 200..299) {
                     val msg = runCatching { JSONObject(text).getJSONObject("error").optString("message") }.getOrNull()
-                    throw GoogleAuthException("Errore YouTube $code${msg?.let { ": $it" } ?: ""}")
+                    throw GoogleAuthException("YouTube error $code${msg?.let { ": $it" } ?: ""}")
                 }
                 if (text.isBlank()) JSONObject() else JSONObject(text)
             } finally {
@@ -178,15 +178,15 @@ object GoogleAuth {
                 val desc = err?.optString("error_description").orEmpty()
                 throw GoogleAuthException(
                     when (kind) {
-                        "invalid_grant" -> "L'accesso a Google è scaduto o è stato revocato: rifai l'accesso in Impostazioni."
-                        "invalid_client", "unauthorized_client" -> "ID client non valido: ricontrolla di averlo copiato tutto."
-                        else -> "Errore Google $code: ${listOf(kind, desc).filter { it.isNotEmpty() }.joinToString(" – ")}"
+                        "invalid_grant" -> "Google access expired or was revoked: sign in again in Settings."
+                        "invalid_client", "unauthorized_client" -> "Invalid client ID: check you copied all of it."
+                        else -> "Google error $code: ${listOf(kind, desc).filter { it.isNotEmpty() }.joinToString(" – ")}"
                     }
                 )
             }
             JSONObject(text)
         } catch (e: IOException) {
-            throw GoogleAuthException("Nessuna connessione: riprova.")
+            throw GoogleAuthException("No connection: try again.")
         } finally {
             conn.disconnect()
         }

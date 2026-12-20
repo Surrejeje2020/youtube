@@ -22,20 +22,20 @@ class OAuthRedirectActivity : Activity() {
         if (uri != null) {
             CoroutineScope(Dispatchers.Main).launch {
                 val message = try {
-                    "Collegato al canale ${GoogleAuth.finish(app, uri).title}"
+                    "Connected to channel ${GoogleAuth.finish(app, uri).title}"
                 } catch (e: GoogleAuthException) {
-                    ErrorLog.add("Accesso Google", e.message.orEmpty())
+                    ErrorLog.add("Google sign-in", e.message.orEmpty())
                     e.message
                 } catch (e: Exception) {
-                    ErrorLog.add("Accesso Google", "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
-                    "Accesso non riuscito: ${e.javaClass.simpleName}"
+                    ErrorLog.add("Google sign-in", "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+                    "Sign-in failed: ${e.javaClass.simpleName}"
                 }
                 Toast.makeText(app, message, Toast.LENGTH_LONG).show()
             }
         }
         startActivity(
             Intent(this, MainActivity::class.java)
-                .putExtra(AutoSuggestions.EXTRA_OPEN_TAB, "Impostazioni")
+                .putExtra(AutoSuggestions.EXTRA_OPEN_TAB, Tab.Impostazioni.name)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         )
         finish()

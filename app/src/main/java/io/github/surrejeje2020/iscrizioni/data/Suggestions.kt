@@ -40,19 +40,19 @@ class SuggestionsRepository private constructor(context: Context) {
         val model = settings.suggestionsModel.first()
         val run = try {
             val anthropicKey = SecretStore(ctx).flow(ApiKey.Anthropic).first()
-                ?: throw SuggestionException("Manca la chiave Anthropic: salvala in Impostazioni.")
+                ?: throw SuggestionException("Anthropic key missing: save it in Settings.")
             val youtubeKey = SecretStore(ctx).flow(ApiKey.YouTube).first()
-                ?: throw SuggestionException("Manca la chiave YouTube: salvala in Impostazioni.")
-            val me = settings.myChannel.first() ?: throw SuggestionException("Manca il tuo canale in Impostazioni.")
+                ?: throw SuggestionException("YouTube key missing: save it in Settings.")
+            val me = settings.myChannel.first() ?: throw SuggestionException("Your channel is missing in Settings.")
 
-            onProgress("Leggo le tue iscrizioni…")
+            onProgress("Reading your subscriptions…")
             val subs = YouTubeApi.subscriptions(youtubeKey, me.id)
             val titles = db.videos().titlesNewestFirst().groupBy({ it.channelId }, { it.title })
             val previous = db.suggestions().allNow().flatMap { parse(it.resultJson).map { s -> s.name } }
             val discardedTitles = db.suggestions().discardedNow().map { it.title }
             val prompt = buildPrompt(subs, titles, (previous + discardedTitles).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() })
 
-            onProgress("Claude sta pensando ai suggerimenti (di solito meno di un minuto)…")
+            onProgress("Claude is thinking about suggestions (usually under a minute)…")
             val reply = callClaude(anthropicKey, model, prompt)
             SuggestionRunEntity(
                 createdAt = System.currentTimeMillis(), model = reply.model,
@@ -61,15 +61,15 @@ class SuggestionsRepository private constructor(context: Context) {
                 resultJson = reply.json, error = null, automatic = automatic,
             )
         } catch (e: SuggestionException) {
-            failed(model, e.message ?: "Errore.", automatic)
+            failed(model, e.message ?: "Error.", automatic)
         } catch (e: YouTubeException) {
-            failed(model, e.message ?: "Errore YouTube.", automatic)
+            failed(model, e.message ?: "YouTube error.", automatic)
         } catch (e: IOException) {
-            failed(model, "Nessuna connessione o risposta troppo lenta: riprova.", automatic)
+            failed(model, "No connection or the reply was too slow: try again.", automatic)
         } catch (e: Exception) {
             failed(model, "${e.javaClass.simpleName}: ${e.message.orEmpty()}", automatic)
         }
-        run.error?.let { ErrorLog.add("Suggerimenti", it) }
+        run.error?.let { ErrorLog.add("Discover", it) }
         val id = db.suggestions().insert(run)
         if (run.error == null) verify(id, onProgress)
         return id
@@ -85,7 +85,7 @@ class SuggestionsRepository private constructor(context: Context) {
         val suggestions = parse(run.resultJson)
         val note = try {
             val key = SecretStore(ctx).flow(ApiKey.YouTube).first()
-                ?: throw SuggestionException("Manca la chiave YouTube: salvala in Impostazioni.")
+                ?: throw SuggestionException("YouTube key missing: save it in Settings.")
             val start = QuotaTracker.sessionUnits
             val subscribed = db.channels().allNow().map { it.id }.toSet()
             val discarded = db.suggestions().discardedIds().toSet()
@@ -95,7 +95,7 @@ class SuggestionsRepository private constructor(context: Context) {
             var skipped = 0
             val found = linkedMapOf<String, Suggestion>()
             suggestions.forEachIndexed { i, s ->
-                onProgress("Cerco su YouTube i canali proposti: ${i + 1} di ${suggestions.size}")
+                onProgress("Looking up the suggested channels on YouTube: ${i + 1} of ${suggestions.size}")
                 val id = Regex("UC[A-Za-z0-9_-]{22}").find(s.url)?.value
                     ?: handleOf(s)?.let { YouTubeApi.channelIdForHandle(key, it) }
                     ?: if (QuotaTracker.sessionUnits - start + 100 <= VERIFY_QUOTA_CAP) {
@@ -111,7 +111,7 @@ class SuggestionsRepository private constructor(context: Context) {
                     id !in found -> found[id] = s
                 }
             }
-            onProgress("Preparo le schede…")
+            onProgress("Preparing cards…")
             val infos = found.keys.toList().chunked(50).flatMap { YouTubeApi.channelsByIds(key, it) }.associateBy { it.id }
             val recent = infos.keys.associateWith { YouTubeApi.latestLongUploads(key, it, 3).map { r -> r.id } }
             val titles = recent.values.flatten().chunked(50).flatMap { YouTubeApi.videos(key, it) }.associate { it.id to it.title }
@@ -125,21 +125,21 @@ class SuggestionsRepository private constructor(context: Context) {
             }
             db.suggestions().insertCards(cards)
             buildString {
-                append("${suggestions.size} proposte: ${cards.size} trovate su YouTube")
-                if (notFound > 0) append(", $notFound non trovate")
-                if (alreadyFollowed > 0) append(", $alreadyFollowed già seguite")
-                if (alreadyDiscarded > 0) append(", $alreadyDiscarded già scartate")
-                if (skipped > 0) append(", $skipped non cercate (tetto di quota)")
-                append(" · ${QuotaTracker.sessionUnits - start} unità di quota")
+                append("${suggestions.size} suggestions: ${cards.size} found on YouTube")
+                if (notFound > 0) append(", $notFound not found")
+                if (alreadyFollowed > 0) append(", $alreadyFollowed already followed")
+                if (alreadyDiscarded > 0) append(", $alreadyDiscarded already dismissed")
+                if (skipped > 0) append(", $skipped not looked up (quota cap)")
+                append(" · ${QuotaTracker.sessionUnits - start} quota units")
             }
         } catch (e: SuggestionException) {
-            "Verifica non riuscita: ${e.message}"
+            "Verification failed: ${e.message}"
         } catch (e: YouTubeException) {
-            "Verifica non riuscita: ${e.message}"
+            "Verification failed: ${e.message}"
         } catch (e: IOException) {
-            "Verifica non riuscita: nessuna connessione."
+            "Verification failed: no connection."
         }
-        if (note.startsWith("Verifica non riuscita")) ErrorLog.add("Suggerimenti", note)
+        if (note.startsWith("Verification failed")) ErrorLog.add("Discover", note)
         db.suggestions().setVerifyNote(runId, note)
     }
 
@@ -171,27 +171,27 @@ class SuggestionsRepository private constructor(context: Context) {
         titles: Map<String, List<String>>,
         alreadyProposed: List<String>,
     ): String = buildString {
-        appendLine("Ecco i canali YouTube che seguo (${subs.size}). Per ognuno: nome, inizio della descrizione e alcuni titoli recenti.")
+        appendLine("These are the YouTube channels I follow (${subs.size}). For each: name, start of the description and a few recent titles.")
         appendLine()
         subs.forEach { s ->
             append("- ").append(s.title)
             val desc = s.description.replace(Regex("\\s+"), " ").trim().take(160)
             if (desc.isNotEmpty()) append(" — ").append(desc)
             val recent = titles[s.channelId].orEmpty().take(3)
-            if (recent.isNotEmpty()) append(" — titoli recenti: ").append(recent.joinToString("; ") { "«$it»" })
+            if (recent.isNotEmpty()) append(" — recent titles: ").append(recent.joinToString("; ") { "«$it»" })
             appendLine()
         }
         appendLine()
         append(
-            "Proponimi circa 15 canali YouTube che non sono in questo elenco. Circa metà simili ai miei gusti; " +
-                "l'altra metà fuori dalla mia bolla, ma comunque vicini a quello che mi piace, che difficilmente " +
-                "l'algoritmo di YouTube mi proporrebbe. Solo canali reali e ancora attivi, " +
-                "con video lunghi (podcast, conversazioni, approfondimenti), non canali di soli Shorts."
+            "Suggest about 15 YouTube channels that are not in this list. About half similar to my taste; " +
+                "the other half outside my bubble, but still close to what I like, that " +
+                "YouTube's algorithm would hardly suggest. Only real channels that are still active, " +
+                "with long videos (podcasts, conversations, deep dives), not Shorts-only channels."
         )
         if (alreadyProposed.isNotEmpty()) {
             appendLine()
             appendLine()
-            append("Questi canali me li hai già proposti in passato, o li ho scartati: non riproporli. ")
+            append("You already suggested these channels before, or I dismissed them: do not suggest them again. ")
             append(alreadyProposed.take(300).joinToString("; "))
         }
     }
@@ -219,8 +219,8 @@ class SuggestionsRepository private constructor(context: Context) {
         if (code != 200) throw SuggestionException(describeError(code, body))
         val json = JSONObject(body)
         when (json.optString("stop_reason")) {
-            "refusal" -> throw SuggestionException("Claude ha rifiutato la richiesta. Riprova più tardi.")
-            "max_tokens" -> throw SuggestionException("La risposta di Claude è stata troncata: riprova.")
+            "refusal" -> throw SuggestionException("Claude declined the request. Try again later.")
+            "max_tokens" -> throw SuggestionException("Claude's reply was cut off: try again.")
         }
         val content = json.optJSONArray("content") ?: JSONArray()
         val text = buildString {
@@ -230,7 +230,7 @@ class SuggestionsRepository private constructor(context: Context) {
             }
         }
         val parsed = runCatching { JSONObject(text) }.getOrNull()?.takeIf { it.has("suggestions") }
-            ?: throw SuggestionException("Risposta di Claude non leggibile.")
+            ?: throw SuggestionException("Claude's reply could not be read.")
         val usage = json.optJSONObject("usage")
         Reply(
             model = json.optString("model").ifEmpty { model },
@@ -261,12 +261,12 @@ class SuggestionsRepository private constructor(context: Context) {
         val error = runCatching { JSONObject(body).getJSONObject("error") }.getOrNull()
         val type = error?.optString("type").orEmpty()
         return when {
-            code == 401 || type == "authentication_error" -> "Chiave Anthropic non valida."
-            code == 402 || type == "billing_error" -> "Problema di fatturazione: controlla il credito su console.anthropic.com."
-            code == 404 || type == "not_found_error" -> "Modello non trovato: controlla il nome in Impostazioni > Suggerimenti."
-            code == 429 -> "Troppe richieste o limite di spesa raggiunto: riprova più tardi."
-            code >= 500 -> "Il servizio Anthropic non risponde ora: riprova tra poco."
-            else -> "Errore $code: ${error?.optString("message").orEmpty().ifEmpty { type }}"
+            code == 401 || type == "authentication_error" -> "Invalid Anthropic key."
+            code == 402 || type == "billing_error" -> "Billing problem: check your credit at console.anthropic.com."
+            code == 404 || type == "not_found_error" -> "Model not found: check the name in Settings > Discover."
+            code == 429 -> "Too many requests or spend limit reached: try again later."
+            code >= 500 -> "The Anthropic service is not responding: try again soon."
+            else -> "Error $code: ${error?.optString("message").orEmpty().ifEmpty { type }}"
         }
     }
 
@@ -294,13 +294,13 @@ class SuggestionsRepository private constructor(context: Context) {
             PRICES[model]?.let { (inP, outP) -> input * inP / 1_000_000 + output * outP / 1_000_000 }
 
         private const val SYSTEM_PROMPT =
-            "Aiuti una persona a scoprire canali YouTube nuovi, fuori dalla bolla dell'algoritmo. " +
-                "Ricevi l'elenco dei canali che segue e proponi canali che non segue ancora. " +
-                "Ogni proposta deve essere un canale reale che conosci con sicurezza. Scrivi handle e url " +
-                "solo se sei sicuro che siano esatti, altrimenti lascia la stringa vuota: un handle inventato è peggio " +
-                "di nessun handle. Il motivo è una sola frase in italiano che lega il canale ai gusti della persona. " +
-                "search_query è la ricerca da fare su YouTube per trovare quel canale. " +
-                "kind è \"simile\" o \"fuori dalla bolla\". Non proporre canali già presenti nell'elenco."
+            "You help a person discover new YouTube channels, outside the algorithm's bubble. " +
+                "You get the list of channels they follow and suggest channels they do not follow yet. " +
+                "Each suggestion must be a real channel you know for sure. Write handle and url " +
+                "only if you are sure they are exact, otherwise leave the string empty: an invented handle is worse " +
+                "than no handle. The reason is one sentence in English that ties the channel to the person's taste. " +
+                "search_query is the YouTube search that finds that channel. " +
+                "kind is \"similar\" or \"outside the bubble\". Do not suggest channels already in the list."
 
         private val SCHEMA: JSONObject = JSONObject(
             """
@@ -317,7 +317,7 @@ class SuggestionsRepository private constructor(context: Context) {
                       "url": {"type": "string"},
                       "reason": {"type": "string"},
                       "search_query": {"type": "string"},
-                      "kind": {"type": "string", "enum": ["simile", "fuori dalla bolla"]}
+                      "kind": {"type": "string", "enum": ["similar", "outside the bubble"]}
                     },
                     "required": ["name", "handle", "url", "reason", "search_query", "kind"],
                     "additionalProperties": false

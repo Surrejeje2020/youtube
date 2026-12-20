@@ -48,8 +48,8 @@ fun PlayerSection() {
             }
         }
         Text(
-            "\"Dentro l'app\" e \"Scheda di Chrome\" usano il player ufficiale incorporato di YouTube, " +
-                "senza passare dall'app YouTube. Con lo schermo spento il video si ferma.",
+            "\"In the app\" and \"Chrome tab\" use YouTube's official embedded player, " +
+                "without going through the YouTube app. With the screen off the video stops.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

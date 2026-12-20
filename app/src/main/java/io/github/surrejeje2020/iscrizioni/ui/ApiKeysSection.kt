@@ -43,8 +43,8 @@ fun ApiKeysSection() {
     val context = LocalContext.current
     val store = remember { SecretStore(context) }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        ApiKeyField(store, ApiKey.YouTube, "Chiave YouTube Data API")
-        ApiKeyField(store, ApiKey.Anthropic, "Chiave Anthropic (Claude)")
+        ApiKeyField(store, ApiKey.YouTube, "YouTube Data API key")
+        ApiKeyField(store, ApiKey.Anthropic, "Anthropic key (Claude)")
     }
 }
 
@@ -67,10 +67,10 @@ private fun ApiKeyField(store: SecretStore, key: ApiKey, label: String) {
     val savedValue = if (loaded) saved ?: "" else ""
     val dirty = loaded && text.trim() != savedValue
     val status = when {
-        !loaded -> "Caricamento…"
-        dirty -> "Modifiche non salvate"
-        savedValue.isEmpty() -> "Non impostata"
-        else -> "Salvata (cifrata sul telefono)"
+        !loaded -> "Loading…"
+        dirty -> "Unsaved changes"
+        savedValue.isEmpty() -> "Not set"
+        else -> "Saved (encrypted on the phone)"
     }
 
     OutlinedTextField(
@@ -85,7 +85,7 @@ private fun ApiKeyField(store: SecretStore, key: ApiKey, label: String) {
             IconButton(onClick = { visible = !visible }) {
                 Icon(
                     if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = if (visible) "Nascondi" else "Mostra",
+                    contentDescription = if (visible) "Hide" else "Show",
                 )
             }
         },
@@ -97,8 +97,8 @@ private fun ApiKeyField(store: SecretStore, key: ApiKey, label: String) {
         Button(
             onClick = { scope.launch { store.save(key, text); edited = false } },
             enabled = dirty,
-        ) { Text("Salva") }
-        // "Prova" usa la chiave salvata, quindi si attiva solo se non ci sono modifiche in sospeso.
+        ) { Text("Save") }
+        // "Test" usa la chiave salvata, quindi si attiva solo se non ci sono modifiche in sospeso.
         OutlinedButton(
             onClick = {
                 testing = true
@@ -109,10 +109,10 @@ private fun ApiKeyField(store: SecretStore, key: ApiKey, label: String) {
                 }
             },
             enabled = savedValue.isNotEmpty() && !dirty && !testing,
-        ) { Text(if (testing) "Provo…" else "Prova") }
+        ) { Text(if (testing) "Testing…" else "Test") }
         if (savedValue.isNotEmpty()) {
             TextButton(onClick = { scope.launch { store.save(key, ""); text = ""; edited = false; result = null } }) {
-                Text("Cancella")
+                Text("Clear")
             }
         }
     }

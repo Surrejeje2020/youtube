@@ -39,7 +39,7 @@ data class VideoEntity(
     val thumbnailUrl: String?,
     /** Segnato come visto: automaticamente quando lo si apre dall'app, o a mano col tocco prolungato. */
     val watched: Boolean = false,
-    /** Quando è stato messo in "Guarda dopo"; null se non c'è. Esce dalla lista quando lo si apre. */
+    /** Quando è stato messo in "Watch later"; null se non c'è. Esce dalla lista quando lo si apre. */
     val watchLaterAt: Long? = null,
 )
 
@@ -247,7 +247,7 @@ interface VideoDao {
     )
     fun latestInGroup(groupId: Long, limit: Int, hideWatched: Boolean): Flow<List<VideoEntity>>
 
-    /** La lista "Guarda dopo", dall'ultimo aggiunto. */
+    /** La lista "Watch later", dall'ultimo aggiunto. */
     @Query("SELECT * FROM videos WHERE watchLaterAt IS NOT NULL ORDER BY watchLaterAt DESC")
     fun watchLater(): Flow<List<VideoEntity>>
 

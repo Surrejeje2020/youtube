@@ -34,12 +34,12 @@ object YouTubeApi {
         } else {
             val handle = Regex("""@([A-Za-z0-9._-]+)""").find(text)?.groupValues?.get(1)
                 ?: text.substringAfterLast('/').removePrefix("@")
-            if (handle.isEmpty()) throw YouTubeException("Scrivi l'@handle del canale o il suo link.")
+            if (handle.isEmpty()) throw YouTubeException("Type the channel's @handle or its link.")
             "forHandle=" + URLEncoder.encode("@$handle", "UTF-8")
         }
         val json = get("$BASE/channels?part=snippet&$query", apiKey)
         val item = json.optJSONArray("items")?.optJSONObject(0)
-            ?: throw YouTubeException("Nessun canale trovato con \"$text\".")
+            ?: throw YouTubeException("No channel found for \"$text\".")
         return Channel(item.getString("id"), item.optJSONObject("snippet")?.optString("title").orEmpty())
     }
 
@@ -197,14 +197,14 @@ object YouTubeApi {
         }
         return when {
             "subscriptionForbidden" in reasons ->
-                "Le iscrizioni di questo canale sono private. Rendile pubbliche da youtube.com/account_privacy " +
-                    "(disattiva \"Mantieni private tutte le mie iscrizioni\"), poi riprova."
-            "API_KEY_INVALID" in reasons -> "Chiave YouTube non valida: controllala nelle Impostazioni."
-            "quotaExceeded" in reasons -> "Quota giornaliera della YouTube Data API esaurita: riprova domani."
+                "This channel's subscriptions are private. Make them public at youtube.com/account_privacy " +
+                    "(turn off \"Keep all my subscriptions private\"), then try again."
+            "API_KEY_INVALID" in reasons -> "Invalid YouTube key: check it in Settings."
+            "quotaExceeded" in reasons -> "YouTube Data API daily quota used up: try again tomorrow."
             "SERVICE_DISABLED" in reasons || "accessNotConfigured" in reasons ->
-                "La YouTube Data API non è abilitata nel progetto Google Cloud."
-            "subscriberNotFound" in reasons || "channelNotFound" in reasons -> "YouTube non trova questo canale."
-            else -> "Errore YouTube $code (${reasons.filterNotNull().filter { it.isNotEmpty() }.joinToString()}): " +
+                "The YouTube Data API is not enabled in the Google Cloud project."
+            "subscriberNotFound" in reasons || "channelNotFound" in reasons -> "YouTube cannot find this channel."
+            else -> "YouTube error $code (${reasons.filterNotNull().filter { it.isNotEmpty() }.joinToString()}): " +
                 error?.optString("message").orEmpty()
         }
     }
