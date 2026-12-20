@@ -122,27 +122,35 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
 
     if (confirmUnsubscribe) {
         val title = channel?.title.orEmpty()
-        AlertDialog(
-            onDismissRequest = { confirmUnsubscribe = false },
-            title = { Text("Disiscriverti da $title?") },
-            text = { Text("Il canale sparisce dall'app e dalle tue iscrizioni su YouTube, insieme ai suoi video salvati.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmUnsubscribe = false
-                    unsubscribing = true
-                    scope.launch {
-                        val error = Subscriptions.unsubscribe(context, channelId)
-                        unsubscribing = false
-                        if (error == null) {
-                            android.widget.Toast.makeText(context, "Non segui più $title.", android.widget.Toast.LENGTH_LONG).show()
-                            onBack()
-                        } else {
-                            errorMsg = error
-                        }
+        UnsubscribeDialog(
+            title = title,
+            onDismiss = { confirmUnsubscribe = false },
+            onConfirm = {
+                confirmUnsubscribe = false
+                unsubscribing = true
+                scope.launch {
+                    val error = Subscriptions.unsubscribe(context, channelId)
+                    unsubscribing = false
+                    if (error == null) {
+                        android.widget.Toast.makeText(context, "Non segui più $title.", android.widget.Toast.LENGTH_LONG).show()
+                        onBack()
+                    } else {
+                        errorMsg = error
                     }
-                }) { Text("Disiscriviti") }
+                }
             },
-            dismissButton = { TextButton(onClick = { confirmUnsubscribe = false }) { Text("Annulla") } },
         )
     }
+}
+
+/** Conferma prima di disiscriversi: la usano la pagina del canale e l'elenco Canali. */
+@Composable
+fun UnsubscribeDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Disiscriverti da $title?") },
+        text = { Text("Il canale sparisce dall'app e dalle tue iscrizioni su YouTube, insieme ai suoi video salvati.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Disiscriviti") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+    )
 }

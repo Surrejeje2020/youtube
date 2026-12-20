@@ -1,7 +1,14 @@
 package io.github.surrejeje2020.iscrizioni.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import io.github.surrejeje2020.iscrizioni.data.Subscriptions
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,6 +91,11 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
     }
     val status by vm.repo.status.collectAsState()
     val syncing = status is SyncStatus.Running
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var askUnsubscribe by remember { mutableStateOf<ChannelWithStats?>(null) }
+    var unsubscribing by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -141,17 +153,51 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                 )
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(list, key = { it.channel.id }, contentType = { "channel" }) { item -> ChannelRow(item) { openChannel = item.channel.id } }
+                items(list, key = { it.channel.id }, contentType = { "channel" }) { item ->
+                    ChannelRow(
+                        item,
+                        busy = unsubscribing == item.channel.id,
+                        onClick = { openChannel = item.channel.id },
+                        onLongClick = {
+                            if (unsubscribing == null) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                askUnsubscribe = item
+                            }
+                        },
+                    )
+                }
             }
         }
     }
+
+    askUnsubscribe?.let { item ->
+        val title = item.channel.title
+        UnsubscribeDialog(
+            title = title,
+            onDismiss = { askUnsubscribe = null },
+            onConfirm = {
+                askUnsubscribe = null
+                unsubscribing = item.channel.id
+                scope.launch {
+                    val error = Subscriptions.unsubscribe(context, item.channel.id)
+                    unsubscribing = null
+                    android.widget.Toast.makeText(
+                        context,
+                        error ?: "Non segui più $title.",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                }
+            },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChannelRow(item: ChannelWithStats, onClick: () -> Unit) {
+private fun ChannelRow(item: ChannelWithStats, busy: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val ch = item.channel
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(
@@ -168,7 +214,10 @@ private fun ChannelRow(item: ChannelWithStats, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (item.unwatched > 0) {
+        if (busy) {
+            Spacer(Modifier.width(8.dp))
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        } else if (item.unwatched > 0) {
             Spacer(Modifier.width(8.dp))
             Badge(containerColor = MaterialTheme.colorScheme.primary) {
                 Text("${item.unwatched}", modifier = Modifier.padding(horizontal = 2.dp))
