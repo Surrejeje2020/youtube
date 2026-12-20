@@ -74,6 +74,11 @@ private fun List<ChannelWithStats>.sortedBy(sort: ChannelSort): List<ChannelWith
     }
 }
 
+/** Un canale è dormiente se l'ultimo video lungo è di oltre 6 mesi fa, o se non ne ha. */
+private const val DORMANT_MS = 182L * 24 * 60 * 60 * 1000
+
+private fun ChannelWithStats.isDormant(now: Long) = channel.lastVideoAt.let { it == null || now - it > DORMANT_MS }
+
 /** Le iscrizioni salvate sul telefono (stessa sincronizzazione della Home). */
 @Composable
 fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
@@ -86,8 +91,13 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
         ChannelDetailScreen(id, vm, onBack = { openChannel = null })
         return
     }
-    val channels = remember(all, sort, query) {
-        all?.filter { query.isBlank() || it.channel.title.contains(query.trim(), ignoreCase = true) }?.sortedBy(sort)
+    var dormantOnly by rememberSaveable { mutableStateOf(false) }
+    val now = remember(all) { System.currentTimeMillis() }
+    val dormantCount = remember(all) { all?.count { it.isDormant(now) } ?: 0 }
+    val channels = remember(all, sort, query, dormantOnly) {
+        all?.filter { query.isBlank() || it.channel.title.contains(query.trim(), ignoreCase = true) }
+            ?.filter { !dormantOnly || it.isDormant(now) }
+            ?.sortedBy(sort)
     }
     val status by vm.repo.status.collectAsState()
     val syncing = status is SyncStatus.Running
@@ -107,7 +117,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                 all?.let {
                     val shown = channels?.size ?: 0
                     Text(
-                        if (query.isBlank()) "${it.size} iscrizioni" else "$shown di ${it.size} iscrizioni",
+                        if (query.isBlank() && !dormantOnly) "${it.size} iscrizioni" else "$shown di ${it.size} iscrizioni",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -134,9 +144,22 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            FilterChip(
+                selected = dormantOnly,
+                onClick = { dormantOnly = !dormantOnly },
+                label = { Text("Dormienti · $dormantCount") },
+            )
             ChannelSort.entries.forEach { s ->
                 FilterChip(selected = sort == s, onClick = { sort = s }, label = { Text(s.label) })
             }
+        }
+        if (dormantOnly) {
+            Text(
+                "Canali senza video lunghi da più di 6 mesi. Tieni premuto un canale per disiscriverti.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
         }
         val list = channels
         when {
@@ -147,6 +170,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     if (query.isNotBlank()) "Nessun canale contiene \"${query.trim()}\"."
+                    else if (dormantOnly) "Nessun canale dormiente: tutti hanno pubblicato negli ultimi 6 mesi."
                     else "Nessuna iscrizione salvata. Se non l'hai ancora fatto, in Impostazioni salva la chiave " +
                         "YouTube e il tuo canale, poi premi Aggiorna qui in alto.",
                     textAlign = TextAlign.Center,
