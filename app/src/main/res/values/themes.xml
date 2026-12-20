@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Iscrizioni" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Iscrizioni.Player" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

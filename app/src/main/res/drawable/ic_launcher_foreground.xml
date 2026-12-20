@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Una pila di schede (le iscrizioni) con il "play" ritagliato in quella davanti.
+         Tutto bianco, così funziona anche come icona a tema (monochrome). -->
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.55"
+        android:pathData="M38,31h32a2.5,2.5 0 0 1 0,5h-32a2.5,2.5 0 0 1 0,-5z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.8"
+        android:pathData="M34,38.5h40a2.5,2.5 0 0 1 0,5h-40a2.5,2.5 0 0 1 0,-5z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M33,46h42a5,5 0 0 1 5,5v22a5,5 0 0 1 -5,5h-42a5,5 0 0 1 -5,-5v-22a5,5 0 0 1 5,-5z M48,53.5v17l14,-8.5z" />
+</vector>

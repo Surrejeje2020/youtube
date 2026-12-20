@@ -1,0 +1,382 @@
+package io.github.surrejeje2020.iscrizioni.db
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/** Un canale seguito. lastVideoAt: data dell'ultimo video lungo visto dall'app (millisecondi). */
+@Entity(tableName = "channels")
+data class ChannelEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val avatarUrl: String?,
+    val lastVideoAt: Long? = null,
+)
+
+/** Un video lungo di un canale seguito. */
+@Entity(tableName = "videos", indices = [Index("channelId"), Index("publishedAt")])
+data class VideoEntity(
+    @PrimaryKey val id: String,
+    val channelId: String,
+    val channelTitle: String,
+    val title: String,
+    val publishedAt: Long,
+    val durationSeconds: Long,
+    val thumbnailUrl: String?,
+    /** Segnato come visto: automaticamente quando lo si apre dall'app, o a mano col tocco prolungato. */
+    val watched: Boolean = false,
+    /** Quando è stato messo in "Guarda dopo"; null se non c'è. Esce dalla lista quando lo si apre. */
+    val watchLaterAt: Long? = null,
+)
+
+/** Una generazione di suggerimenti: quando, con quale modello, quanto è costata e cosa ha risposto Claude. */
+@Entity(tableName = "suggestion_runs")
+data class SuggestionRunEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val createdAt: Long,
+    val model: String,
+    val inputTokens: Int,
+    val outputTokens: Int,
+    /** Costo stimato in dollari; null se il modello non è nella tabella dei prezzi. */
+    val costUsd: Double?,
+    /** Il JSON restituito da Claude ({"suggestions": [...]}), oppure null se c'è stato un errore. */
+    val resultJson: String?,
+    val error: String?,
+    /** Esito della verifica su YouTube (Fase 11); null se la generazione non è ancora stata verificata. */
+    val verifyNote: String? = null,
+    /** Generata da sola (Fase 12) invece che col pulsante. */
+    val automatic: Boolean = false,
+)
+
+/** Un canale proposto e trovato davvero su YouTube: una scheda nella schermata Suggerimenti. */
+@Entity(tableName = "suggestion_cards", indices = [Index("runId")])
+data class SuggestionCardEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val runId: Long,
+    val channelId: String,
+    val title: String,
+    val avatarUrl: String?,
+    val subscribers: Long?,
+    val reason: String,
+    val kind: String,
+    /** Titoli degli ultimi video lunghi, uno per riga. */
+    val recentTitles: String,
+)
+
+/** Un canale scartato: non torna nelle generazioni successive. */
+@Entity(tableName = "discarded_channels")
+data class DiscardedChannelEntity(
+    @PrimaryKey val channelId: String,
+    val title: String,
+    val discardedAt: Long,
+)
+
+/** Un gruppo di canali creato dall'utente (resta sul telefono). */
+@Entity(tableName = "channel_groups")
+data class ChannelGroupEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+)
+
+/** Un canale dentro un gruppo. Un canale può stare in più gruppi. */
+@Entity(tableName = "channel_group_members", primaryKeys = ["groupId", "channelId"], indices = [Index("channelId")])
+data class GroupMemberEntity(
+    val groupId: Long,
+    val channelId: String,
+)
+
+@Dao
+interface GroupDao {
+    @Query("SELECT * FROM channel_groups ORDER BY name COLLATE NOCASE")
+    fun all(): Flow<List<ChannelGroupEntity>>
+
+    @Query("SELECT * FROM channel_group_members")
+    fun members(): Flow<List<GroupMemberEntity>>
+
+    @Insert
+    suspend fun insert(group: ChannelGroupEntity): Long
+
+    @Query("DELETE FROM channel_groups WHERE id = :id")
+    suspend fun deleteGroup(id: Long)
+
+    @Query("DELETE FROM channel_group_members WHERE groupId = :id")
+    suspend fun deleteMembersOf(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMember(member: GroupMemberEntity)
+
+    @Query("DELETE FROM channel_group_members WHERE groupId = :groupId AND channelId = :channelId")
+    suspend fun removeMember(groupId: Long, channelId: String)
+}
+
+/** Titolo di un video con il suo canale: serve al prompt dei suggerimenti. */
+data class ChannelTitle(val channelId: String, val title: String)
+
+@Dao
+interface SuggestionDao {
+    @Query("SELECT * FROM suggestion_runs ORDER BY createdAt DESC")
+    fun all(): Flow<List<SuggestionRunEntity>>
+
+    @Insert
+    suspend fun insert(run: SuggestionRunEntity): Long
+
+    @Query("UPDATE suggestion_runs SET verifyNote = :note WHERE id = :id")
+    suspend fun setVerifyNote(id: Long, note: String)
+
+    @Query("SELECT * FROM suggestion_runs ORDER BY createdAt DESC")
+    suspend fun allNow(): List<SuggestionRunEntity>
+
+    @Query("SELECT COUNT(*) FROM suggestion_cards WHERE runId = :runId AND channelId NOT IN (SELECT channelId FROM discarded_channels) AND channelId NOT IN (SELECT id FROM channels)")
+    suspend fun visibleCardCount(runId: Long): Int
+
+    @Query("SELECT * FROM suggestion_runs WHERE id = :id")
+    suspend fun run(id: Long): SuggestionRunEntity?
+
+    /** Le schede di una generazione, senza i canali scartati o ormai seguiti. */
+    @Query(
+        """
+        SELECT * FROM suggestion_cards WHERE runId = :runId
+          AND channelId NOT IN (SELECT channelId FROM discarded_channels)
+          AND channelId NOT IN (SELECT id FROM channels)
+        ORDER BY id
+        """
+    )
+    fun cards(runId: Long): Flow<List<SuggestionCardEntity>>
+
+    @Insert
+    suspend fun insertCards(cards: List<SuggestionCardEntity>)
+
+    @Query("SELECT * FROM discarded_channels ORDER BY discardedAt DESC")
+    fun discarded(): Flow<List<DiscardedChannelEntity>>
+
+    @Query("SELECT * FROM discarded_channels")
+    suspend fun discardedNow(): List<DiscardedChannelEntity>
+
+    @Query("SELECT channelId FROM discarded_channels")
+    suspend fun discardedIds(): List<String>
+
+    @Upsert
+    suspend fun discard(channel: DiscardedChannelEntity)
+
+    @Query("DELETE FROM discarded_channels WHERE channelId = :channelId")
+    suspend fun restore(channelId: String)
+}
+
+/** Un canale con il numero dei suoi video salvati e non ancora visti. */
+data class ChannelWithStats(
+    @Embedded val channel: ChannelEntity,
+    val unwatched: Int,
+)
+
+@Dao
+interface ChannelDao {
+    @Query(
+        """
+        SELECT c.*, (SELECT COUNT(*) FROM videos v WHERE v.channelId = c.id AND v.watched = 0) AS unwatched
+        FROM channels c
+        ORDER BY c.lastVideoAt IS NULL, c.lastVideoAt DESC, c.title COLLATE NOCASE
+        """
+    )
+    fun withStats(): Flow<List<ChannelWithStats>>
+
+    @Query("SELECT * FROM channels ORDER BY title COLLATE NOCASE")
+    fun all(): Flow<List<ChannelEntity>>
+
+    @Query("SELECT * FROM channels")
+    suspend fun allNow(): List<ChannelEntity>
+
+    @Query("SELECT * FROM channels WHERE id = :id")
+    fun byId(id: String): Flow<ChannelEntity?>
+
+    @Upsert
+    suspend fun upsert(channels: List<ChannelEntity>)
+
+    @Query("DELETE FROM channels WHERE id NOT IN (:keep)")
+    suspend fun deleteOthers(keep: List<String>)
+
+    @Query("DELETE FROM channels WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("UPDATE channels SET lastVideoAt = :at WHERE id = :id AND (lastVideoAt IS NULL OR lastVideoAt < :at)")
+    suspend fun bumpLastVideo(id: String, at: Long)
+}
+
+@Dao
+interface VideoDao {
+    @Query("SELECT * FROM videos ORDER BY publishedAt DESC LIMIT :limit")
+    fun latest(limit: Int): Flow<List<VideoEntity>>
+
+    @Query("SELECT * FROM videos WHERE channelId = :channelId ORDER BY publishedAt DESC")
+    fun ofChannel(channelId: String): Flow<List<VideoEntity>>
+
+    @Query("SELECT * FROM videos WHERE watched = 0 ORDER BY publishedAt DESC LIMIT :limit")
+    fun latestUnwatched(limit: Int): Flow<List<VideoEntity>>
+
+    @Query("SELECT channelId, title FROM videos ORDER BY publishedAt DESC")
+    suspend fun titlesNewestFirst(): List<ChannelTitle>
+
+    /** Tutti i video non visti, dal più recente: la scheda Novità. */
+    @Query("SELECT * FROM videos WHERE watched = 0 ORDER BY publishedAt DESC")
+    fun unwatched(): Flow<List<VideoEntity>>
+
+    @Query("SELECT COUNT(*) FROM videos WHERE watched = 0")
+    fun unwatchedCount(): Flow<Int>
+
+    /** Gli ultimi video dei canali di un gruppo (Home con un gruppo scelto). */
+    @Query(
+        """
+        SELECT * FROM videos
+        WHERE channelId IN (SELECT channelId FROM channel_group_members WHERE groupId = :groupId)
+          AND (:hideWatched = 0 OR watched = 0)
+        ORDER BY publishedAt DESC LIMIT :limit
+        """
+    )
+    fun latestInGroup(groupId: Long, limit: Int, hideWatched: Boolean): Flow<List<VideoEntity>>
+
+    /** La lista "Guarda dopo", dall'ultimo aggiunto. */
+    @Query("SELECT * FROM videos WHERE watchLaterAt IS NOT NULL ORDER BY watchLaterAt DESC")
+    fun watchLater(): Flow<List<VideoEntity>>
+
+    @Query("UPDATE videos SET watchLaterAt = :at WHERE id = :id")
+    suspend fun setWatchLater(id: String, at: Long?)
+
+    @Query("UPDATE videos SET watched = :watched WHERE id = :id")
+    suspend fun setWatched(id: String, watched: Boolean)
+
+    @Query("UPDATE videos SET watched = 1 WHERE id IN (:ids)")
+    suspend fun markWatched(ids: List<String>)
+
+    @Query("SELECT id FROM videos WHERE id IN (:ids)")
+    suspend fun existing(ids: List<String>): List<String>
+
+    /** Solo video nuovi: se c'è già, la riga (con lo stato "visto") resta com'è. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNew(videos: List<VideoEntity>)
+
+    @Query("DELETE FROM videos WHERE channelId NOT IN (:keep)")
+    suspend fun deleteOtherChannels(keep: List<String>)
+
+    @Query("DELETE FROM videos WHERE channelId = :channelId")
+    suspend fun deleteChannel(channelId: String)
+}
+
+@Database(
+    entities = [
+        ChannelEntity::class, VideoEntity::class, SuggestionRunEntity::class,
+        SuggestionCardEntity::class, DiscardedChannelEntity::class,
+        ChannelGroupEntity::class, GroupMemberEntity::class,
+    ],
+    version = 7,
+    exportSchema = false,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun channels(): ChannelDao
+    abstract fun videos(): VideoDao
+    abstract fun suggestions(): SuggestionDao
+    abstract fun groups(): GroupDao
+
+    /** Elimina un gruppo: i canali restano seguiti, perdono solo l'etichetta. */
+    suspend fun deleteGroup(id: Long) = withTransaction {
+        groups().deleteMembersOf(id)
+        groups().deleteGroup(id)
+    }
+
+    /** Toglie un canale e i suoi video (dopo una disiscrizione dall'app). */
+    suspend fun removeChannel(id: String) = withTransaction {
+        videos().deleteChannel(id)
+        channels().delete(id)
+    }
+
+    /** Sostituisce l'elenco delle iscrizioni, mantenendo le date note e togliendo i canali non più seguiti. */
+    suspend fun replaceSubscriptions(subs: List<ChannelEntity>) = withTransaction {
+        val known = channels().allNow().associateBy { it.id }
+        channels().upsert(subs.map { it.copy(lastVideoAt = known[it.id]?.lastVideoAt) })
+        val ids = subs.map { it.id }
+        channels().deleteOthers(ids)
+        videos().deleteOtherChannels(ids)
+    }
+
+    companion object {
+        /** Versione 2: colonna "watched" nei video. */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE videos ADD COLUMN watched INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** Versione 3: tabella delle generazioni di suggerimenti. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS suggestion_runs (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, createdAt INTEGER NOT NULL, model TEXT NOT NULL, " +
+                        "inputTokens INTEGER NOT NULL, outputTokens INTEGER NOT NULL, costUsd REAL, resultJson TEXT, error TEXT)"
+                )
+            }
+        }
+
+        /** Versione 4: verifica dei suggerimenti, schede e canali scartati. */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE suggestion_runs ADD COLUMN verifyNote TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS suggestion_cards (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, runId INTEGER NOT NULL, channelId TEXT NOT NULL, " +
+                        "title TEXT NOT NULL, avatarUrl TEXT, subscribers INTEGER, reason TEXT NOT NULL, kind TEXT NOT NULL, " +
+                        "recentTitles TEXT NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_suggestion_cards_runId ON suggestion_cards (runId)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS discarded_channels (" +
+                        "channelId TEXT NOT NULL, title TEXT NOT NULL, discardedAt INTEGER NOT NULL, PRIMARY KEY(channelId))"
+                )
+            }
+        }
+
+        /** Versione 5: generazioni automatiche. */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE suggestion_runs ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE videos ADD COLUMN watchLaterAt INTEGER")
+            }
+        }
+
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `channel_groups` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `channel_group_members` (`groupId` INTEGER NOT NULL, `channelId` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`groupId`, `channelId`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_channel_group_members_channelId` ON `channel_group_members` (`channelId`)")
+            }
+        }
+
+        @Volatile private var instance: AppDatabase? = null
+
+        fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
+            instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .build().also { instance = it }
+        }
+    }
+}
