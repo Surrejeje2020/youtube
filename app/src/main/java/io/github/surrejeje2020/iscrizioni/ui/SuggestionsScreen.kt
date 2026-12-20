@@ -45,6 +45,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.surrejeje2020.iscrizioni.data.SettingsStore
 import io.github.surrejeje2020.iscrizioni.data.SuggestionsRepository
+import io.github.surrejeje2020.iscrizioni.data.Subscriptions
 import io.github.surrejeje2020.iscrizioni.db.SuggestionRunEntity
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -76,6 +77,24 @@ class SuggestionsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.verify(runId) { progress = it }
             progress = null
+        }
+    }
+
+    /** Schede con un'iscrizione in corso. */
+    var subscribing by mutableStateOf(emptySet<String>())
+        private set
+
+    fun subscribe(card: SuggestionCardEntity) {
+        if (card.channelId in subscribing) return
+        subscribing = subscribing + card.channelId
+        viewModelScope.launch {
+            val error = Subscriptions.subscribe(getApplication(), card.channelId, card.title, card.avatarUrl)
+            subscribing = subscribing - card.channelId
+            android.widget.Toast.makeText(
+                getApplication(),
+                error ?: "Iscritto a ${card.title}: lo trovi in Canali.",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
@@ -166,6 +185,8 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
                 card,
                 onOpen = { openChannelInYouTube(context, card.channelId) },
                 onDiscard = { vm.discard(card) },
+                onSubscribe = { vm.subscribe(card) },
+                subscribing = card.channelId in vm.subscribing,
             )
         }
         if (runs.size > 1) {
@@ -228,7 +249,13 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
 }
 
 @Composable
-private fun SuggestionCard(card: SuggestionCardEntity, onOpen: () -> Unit, onDiscard: () -> Unit) {
+private fun SuggestionCard(
+    card: SuggestionCardEntity,
+    onOpen: () -> Unit,
+    onDiscard: () -> Unit,
+    onSubscribe: () -> Unit,
+    subscribing: Boolean,
+) {
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -258,9 +285,12 @@ private fun SuggestionCard(card: SuggestionCardEntity, onOpen: () -> Unit, onDis
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDiscard) { Text("Scarta") }
+                TextButton(onClick = onDiscard, enabled = !subscribing) { Text("Scarta") }
+                TextButton(onClick = onOpen) { Text("YouTube") }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = onOpen) { Text("Apri su YouTube") }
+                Button(onClick = onSubscribe, enabled = !subscribing) {
+                    Text(if (subscribing) "Iscrizione…" else "Iscriviti")
+                }
             }
         }
     }
@@ -273,7 +303,7 @@ fun formatSubscribers(n: Long): String = when {
     else -> "$n iscritti"
 }
 
-/** Apre la pagina del canale nell'app YouTube (per iscriversi), o nel browser. */
+/** Apre la pagina del canale nell'app YouTube, o nel browser, per dare un'occhiata prima di iscriversi. */
 fun openChannelInYouTube(context: android.content.Context, channelId: String) {
     val uri = android.net.Uri.parse("https://www.youtube.com/channel/$channelId")
     val app = android.content.Intent(android.content.Intent.ACTION_VIEW, uri).setPackage("com.google.android.youtube")

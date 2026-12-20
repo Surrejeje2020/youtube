@@ -14,7 +14,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import io.github.surrejeje2020.iscrizioni.data.Subscriptions
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +52,9 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
     val videos by remember(channelId) { vm.repo.videosOfChannel(channelId) }.collectAsState(initial = null)
     var loading by remember(channelId) { mutableStateOf(true) }
     var errorMsg by remember(channelId) { mutableStateOf<String?>(null) }
+    var confirmUnsubscribe by remember(channelId) { mutableStateOf(false) }
+    var unsubscribing by remember(channelId) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(channelId) {
         errorMsg = vm.repo.syncChannel(channelId)
@@ -73,7 +82,13 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
                 )
                 videos?.let { Text("${it.size} video salvati", style = MaterialTheme.typography.bodySmall) }
             }
-            if (loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            if (loading || unsubscribing) {
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            } else {
+                IconButton(onClick = { confirmUnsubscribe = true }) {
+                    Icon(Icons.Outlined.PersonRemove, contentDescription = "Disiscriviti")
+                }
+            }
         }
         errorMsg?.let {
             Text(
@@ -103,5 +118,31 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
                 }
             }
         }
+    }
+
+    if (confirmUnsubscribe) {
+        val title = channel?.title.orEmpty()
+        AlertDialog(
+            onDismissRequest = { confirmUnsubscribe = false },
+            title = { Text("Disiscriverti da $title?") },
+            text = { Text("Il canale sparisce dall'app e dalle tue iscrizioni su YouTube, insieme ai suoi video salvati.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUnsubscribe = false
+                    unsubscribing = true
+                    scope.launch {
+                        val error = Subscriptions.unsubscribe(context, channelId)
+                        unsubscribing = false
+                        if (error == null) {
+                            android.widget.Toast.makeText(context, "Non segui più $title.", android.widget.Toast.LENGTH_LONG).show()
+                            onBack()
+                        } else {
+                            errorMsg = error
+                        }
+                    }
+                }) { Text("Disiscriviti") }
+            },
+            dismissButton = { TextButton(onClick = { confirmUnsubscribe = false }) { Text("Annulla") } },
+        )
     }
 }
