@@ -38,18 +38,15 @@ import io.github.surrejeje2020.iscrizioni.db.ChannelGroupEntity
 fun GroupChips(groups: List<ChannelGroupEntity>, selected: Long?, onSelect: (Long?) -> Unit) {
     if (groups.isEmpty()) return
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PillRowPadding,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(vertical = 4.dp),
     ) {
         item(key = "all-groups") {
-            FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Tutti i canali") })
+            Pill("All channels", selected = selected == null) { onSelect(null) }
         }
         items(groups, key = { it.id }) { g ->
-            FilterChip(
-                selected = selected == g.id,
-                onClick = { onSelect(if (selected == g.id) null else g.id) },
-                label = { Text(g.name, maxLines = 1) },
-            )
+            Pill(g.name, selected = selected == g.id) { onSelect(if (selected == g.id) null else g.id) }
         }
     }
 }
@@ -65,11 +62,11 @@ fun GroupsDialog(channelId: String, channelTitle: String, vm: FeedViewModel, onD
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Gruppi di $channelTitle") },
+        title = { Text("Groups for $channelTitle") },
         text = {
             Column {
                 if (groups.isEmpty()) {
-                    Text("Nessun gruppo ancora. Scrivi un nome qui sotto, per esempio Musica o Scienza.")
+                    Text("No groups yet. Type a name below, for example Music or Science.")
                 }
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     items(groups, key = { it.id }) { g ->
@@ -81,7 +78,7 @@ fun GroupsDialog(channelId: String, channelTitle: String, vm: FeedViewModel, onD
                             Checkbox(checked = checked, onCheckedChange = { vm.setInGroup(g.id, channelId, it) })
                             Text(g.name, modifier = Modifier.weight(1f))
                             IconButton(onClick = { toDelete = g }) {
-                                Icon(Icons.Outlined.Delete, contentDescription = "Elimina il gruppo ${g.name}")
+                                Icon(Icons.Outlined.Delete, contentDescription = "Delete group ${g.name}")
                             }
                         }
                     }
@@ -90,7 +87,7 @@ fun GroupsDialog(channelId: String, channelTitle: String, vm: FeedViewModel, onD
                     OutlinedTextField(
                         value = newName,
                         onValueChange = { newName = it },
-                        placeholder = { Text("Nuovo gruppo") },
+                        placeholder = { Text("New group") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -99,20 +96,20 @@ fun GroupsDialog(channelId: String, channelTitle: String, vm: FeedViewModel, onD
                     TextButton(
                         onClick = { vm.createGroupWith(name, channelId); newName = "" },
                         enabled = name.isNotEmpty() && !exists,
-                    ) { Text("Crea") }
+                    ) { Text("Create") }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fatto") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
     )
 
     toDelete?.let { g ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Eliminare il gruppo ${g.name}?") },
-            text = { Text("I canali restano seguiti: perdono solo questo gruppo.", style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = { TextButton(onClick = { vm.deleteGroup(g.id); toDelete = null }) { Text("Elimina") } },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Annulla") } },
+            title = { Text("Delete group ${g.name}?") },
+            text = { Text("The channels stay followed: they only lose this group.", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { vm.deleteGroup(g.id); toDelete = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
         )
     }
 }

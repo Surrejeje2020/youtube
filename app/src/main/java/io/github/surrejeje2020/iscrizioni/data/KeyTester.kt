@@ -22,9 +22,9 @@ object KeyTester {
                 ApiKey.Anthropic -> testAnthropic(value)
             }
         } catch (e: IOException) {
-            TestResult(false, "Nessuna connessione: controlla la rete e riprova.")
+            TestResult(false, "No connection: check the network and try again.")
         } catch (e: Exception) {
-            TestResult(false, "Errore inatteso: ${e.message ?: e.javaClass.simpleName}")
+            TestResult(false, "Unexpected error: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
@@ -38,7 +38,7 @@ object KeyTester {
         if (code == 200) {
             val title = JSONObject(body).optJSONArray("items")?.optJSONObject(0)
                 ?.optJSONObject("snippet")?.optString("title")
-            return TestResult(true, if (title.isNullOrEmpty()) "OK" else "OK (letto il canale \"$title\")")
+            return TestResult(true, if (title.isNullOrEmpty()) "OK" else "OK (read channel \"$title\")")
         }
         val error = runCatching { JSONObject(body).getJSONObject("error") }.getOrNull()
         val reasons = buildSet {
@@ -46,14 +46,14 @@ object KeyTester {
             error?.optJSONArray("errors")?.forEachObject { add(it.optString("reason")) }
         }
         val message = when {
-            "API_KEY_INVALID" in reasons -> "Chiave non valida: ricontrolla di averla copiata tutta."
+            "API_KEY_INVALID" in reasons -> "Invalid key: check you copied all of it."
             "SERVICE_DISABLED" in reasons || "accessNotConfigured" in reasons ->
-                "La YouTube Data API non è abilitata nel progetto Google Cloud di questa chiave."
+                "The YouTube Data API is not enabled in this key's Google Cloud project."
             "quotaExceeded" in reasons || "RATE_LIMIT_EXCEEDED" in reasons ->
-                "Quota giornaliera esaurita: riprova domani."
+                "Daily quota used up: try again tomorrow."
             reasons.any { it.startsWith("API_KEY_") && it.endsWith("_BLOCKED") } ->
-                "La chiave ha restrizioni che bloccano questa richiesta: controllale in Google Cloud."
-            else -> "Errore $code: ${error?.optString("message").orEmpty().ifEmpty { "risposta inattesa" }}"
+                "The key has restrictions that block this request: check them in Google Cloud."
+            else -> "Error $code: ${error?.optString("message").orEmpty().ifEmpty { "risposta inattesa" }}"
         }
         return TestResult(false, message)
     }
@@ -64,7 +64,7 @@ object KeyTester {
             .put("model", "claude-opus-5-5")
             .put("max_tokens", 64)
             .put("output_config", JSONObject().put("effort", "low"))
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Rispondi solo: ok")))
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply only: ok")))
         val (code, body) = request(
             URL("https://api.anthropic.com/v1/messages"),
             headers = mapOf(
@@ -77,13 +77,13 @@ object KeyTester {
         if (code == 200) return TestResult(true, "OK")
         val type = runCatching { JSONObject(body).getJSONObject("error").optString("type") }.getOrDefault("")
         val message = when {
-            code == 401 || type == "authentication_error" -> "Chiave non valida: ricontrolla di averla copiata tutta."
-            code == 402 || type == "billing_error" -> "Problema di fatturazione: controlla il credito su console.anthropic.com."
-            code == 403 || type == "permission_error" -> "La chiave non ha i permessi per questa richiesta."
-            code == 404 -> "Il modello non è disponibile per questa chiave."
-            code == 429 -> "Troppe richieste o limite di spesa raggiunto: riprova più tardi."
-            code >= 500 -> "Il servizio Anthropic non risponde ora: riprova tra poco."
-            else -> "Errore $code${if (type.isNotEmpty()) " ($type)" else ""}."
+            code == 401 || type == "authentication_error" -> "Invalid key: check you copied all of it."
+            code == 402 || type == "billing_error" -> "Billing problem: check your credit at console.anthropic.com."
+            code == 403 || type == "permission_error" -> "The key lacks permission for this request."
+            code == 404 -> "The model is not available for this key."
+            code == 429 -> "Too many requests or spend limit reached: try again later."
+            code >= 500 -> "The Anthropic service is not responding: try again soon."
+            else -> "Error $code${if (type.isNotEmpty()) " ($type)" else ""}."
         }
         return TestResult(false, message)
     }

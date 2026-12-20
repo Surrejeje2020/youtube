@@ -42,6 +42,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.surrejeje2020.iscrizioni.data.SyncStatus
 import java.time.Instant
@@ -83,42 +89,21 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
     var confirmAll by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Novità", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = { confirmAll = true }, enabled = !videos.isNullOrEmpty()) {
-                Icon(Icons.Outlined.DoneAll, contentDescription = "Segna tutto come visto")
-            }
+        ScreenHeader("New", eyebrow = videos?.let { "${it.size} to watch" }) {
+            PillButton("All seen", TabIcons.AllSeen, enabled = !videos.isNullOrEmpty()) { confirmAll = true }
         }
-        videos?.let {
-            Text(
-                if (it.size == 1) "1 video da vedere" else "${it.size} video da vedere",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-        }
+        Spacer(Modifier.height(6.dp))
         GroupChips(groups, group) { groupPick = it; channelFilter = null }
         if (channelsWithNew.size > 1) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                contentPadding = PillRowPadding,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
             ) {
-                item(key = "all") {
-                    FilterChip(
-                        selected = activeFilter == null,
-                        onClick = { channelFilter = null },
-                        label = { Text("Tutti · ${allVideos.orEmpty().size}") },
-                    )
-                }
                 items(channelsWithNew, key = { it.first }) { (id, title, count) ->
-                    FilterChip(
-                        selected = activeFilter == id,
-                        onClick = { channelFilter = if (activeFilter == id) null else id },
-                        label = { Text("$title · $count", maxLines = 1) },
-                    )
+                    CountChip(title, count, selected = activeFilter == id) {
+                        channelFilter = if (activeFilter == id) null else id
+                    }
                 }
             }
         }
@@ -128,7 +113,7 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
             when {
                 list == null -> Unit
                 list.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                    Text("Niente di nuovo: hai visto tutto.", textAlign = TextAlign.Center)
+                    Text("Nothing new: you've seen everything.", textAlign = TextAlign.Center)
                 }
                 else -> {
                     val byDay = remember(list) { list.groupBy { Instant.ofEpochMilli(it.publishedAt).atZone(zone).toLocalDate() } }
@@ -137,7 +122,7 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
                             item(key = "day-$day", contentType = "day") { DayHeader(day, dayVideos.size) }
                             items(dayVideos, key = { it.id }, contentType = { "video" }) { video ->
                                 SwipeToWatch(onSwiped = { vm.markWatched(video) }) {
-                                    VideoCardWithMenu(video, vm, onClick = { vm.open(context, video) })
+                                    VideoCardWithMenu(video, vm, onClick = { vm.open(context, video) }, thumbWidth = 150.dp)
                                 }
                             }
                         }
@@ -151,16 +136,16 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
     if (confirmAll && !list.isNullOrEmpty()) {
         AlertDialog(
             onDismissRequest = { confirmAll = false },
-            title = { Text("Segna tutto come visto") },
+            title = { Text("Mark all as watched") },
             text = {
                 val channelTitle = list.first().channelTitle
                 Text(
                     when {
-                        activeFilter != null && list.size == 1 -> "Il video di $channelTitle diventa visto."
-                        activeFilter != null -> "I ${list.size} video di $channelTitle diventano visti. Gli altri canali restano come sono."
-                        group != null -> "I ${list.size} video di questo gruppo diventano visti. Gli altri canali restano come sono."
-                        list.size == 1 -> "Il video in Novità diventa visto."
-                        else -> "I ${list.size} video in Novità diventano visti. Dopo compariranno solo i video nuovi."
+                        activeFilter != null && list.size == 1 -> "The video from $channelTitle becomes watched."
+                        activeFilter != null -> "The ${list.size} videos from $channelTitle become watched. Other channels stay as they are."
+                        group != null -> "The ${list.size} videos in this group become watched. Other channels stay as they are."
+                        list.size == 1 -> "The video in New becomes watched."
+                        else -> "The ${list.size} videos in New become watched. After that only new videos show up."
                     }
                 )
             },
@@ -168,9 +153,9 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
                 TextButton(onClick = {
                     if (activeFilter == null && group == null) vm.markAllWatched(list) else vm.markChannelWatched(list)
                     confirmAll = false
-                }) { Text("Segna come visti") }
+                }) { Text("Mark as watched") }
             },
-            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Annulla") } },
+            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Cancel") } },
         )
     }
 }
@@ -184,18 +169,17 @@ private fun SwipeToWatch(onSwiped: () -> Unit, content: @Composable () -> Unit) 
         onDismiss = { onSwiped() },
         backgroundContent = {
             Row(
-                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 24.dp),
+                Modifier.fillMaxSize().background(Yaru.Aubergine).padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart)
                     Arrangement.End else Arrangement.Start,
             ) {
-                Icon(Icons.Outlined.Done, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Icon(TabIcons.Check, contentDescription = null, tint = Color.White)
                 Text(
-                    " Visto",
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    style = MaterialTheme.typography.titleMedium,
+                    "  Watched",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
                 )
             }
         },
@@ -204,23 +188,43 @@ private fun SwipeToWatch(onSwiped: () -> Unit, content: @Composable () -> Unit) 
     }
 }
 
+/** Intestazione del giorno: nome grande, data e numero in mono, poi una linea. */
 @Composable
 private fun DayHeader(day: LocalDate, count: Int) {
-    Text(
-        "${dayLabel(day)} · $count",
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 2.dp),
-    )
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val today = LocalDate.now()
+        val name = when (day) {
+            today -> "Today"
+            today.minusDays(1) -> "Yesterday"
+            else -> weekdayFormat.format(day)
+        }
+        Text(name, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.width(10.dp))
+        Eyebrow(
+            (if (day.year == today.year) shortDayFormat else shortDayYearFormat).format(day) + " · $count",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            size = 12,
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f).height(2.dp).background(MaterialTheme.colorScheme.outlineVariant))
+    }
 }
 
-private val dayFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALIAN)
-private val dayYearFormat = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ITALIAN)
+private val weekdayFormat = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
+private val shortDayFormat = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+private val shortDayYearFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
-/** "Oggi", "Ieri", oppure "lunedì 14 dicembre" (con l'anno se non è quello in corso). */
+private val dayFormat = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)
+private val dayYearFormat = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.ENGLISH)
+
+/** "Today", "Yesterday", oppure "lunedì 14 dicembre" (con l'anno se non è quello in corso). */
 fun dayLabel(day: LocalDate, today: LocalDate = LocalDate.now()): String = when (day) {
-    today -> "Oggi"
-    today.minusDays(1) -> "Ieri"
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
     else -> (if (day.year == today.year) dayFormat else dayYearFormat).format(day)
-        .replaceFirstChar { it.titlecase(Locale.ITALIAN) }
+        .replaceFirstChar { it.titlecase(Locale.ENGLISH) }
 }

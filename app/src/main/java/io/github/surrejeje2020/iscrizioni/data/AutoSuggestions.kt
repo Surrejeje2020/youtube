@@ -74,8 +74,8 @@ object AutoSuggestions {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Suggerimenti", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Quando sono pronti i suggerimenti automatici di canali nuovi"
+            NotificationChannel(CHANNEL_ID, "Discover", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "When automatic suggestions for new channels are ready"
             }
         )
         val open = PendingIntent.getActivity(
@@ -86,8 +86,8 @@ object AutoSuggestions {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Nuovi suggerimenti pronti")
-            .setContentText(if (cards == 1) "1 canale da scoprire" else "$cards canali da scoprire")
+            .setContentTitle("New suggestions ready")
+            .setContentText(if (cards == 1) "1 channel to discover" else "$cards channels to discover")
             .setContentIntent(open)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

@@ -18,8 +18,8 @@ class InstallResultReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_SUCCESS -> Unit // L'app viene riavviata dal sistema.
             else -> {
-                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "motivo sconosciuto"
-                Toast.makeText(context, "Installazione non riuscita: $msg", Toast.LENGTH_LONG).show()
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unknown reason"
+                Toast.makeText(context, "Installation failed: $msg", Toast.LENGTH_LONG).show()
             }
         }
     }

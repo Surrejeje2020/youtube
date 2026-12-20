@@ -42,23 +42,23 @@ fun GoogleAccountSection() {
 
     Column {
         Text(
-            "Serve solo per iscriverti e disiscriverti dall'app. Nella pagina di Google scegli il canale " +
-                "con le tue iscrizioni${myChannel?.let { " (${it.title})" } ?: ""}.",
+            "Only needed to subscribe and unsubscribe from the app. On Google's page pick the channel " +
+                "with your subscriptions${myChannel?.let { " (${it.title})" } ?: ""}.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = clientId,
             onValueChange = { clientId = it },
-            label = { Text("ID client OAuth (…apps.googleusercontent.com)") },
+            label = { Text("OAuth client ID (…apps.googleusercontent.com)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Row {
             OutlinedButton(
-                onClick = { scope.launch { store.setOauthClientId(clientId); message = "ID client salvato." } },
+                onClick = { scope.launch { store.setOauthClientId(clientId); message = "Client ID saved." } },
                 enabled = clientId.trim() != savedClientId.orEmpty(),
-            ) { Text("Salva ID") }
+            ) { Text("Save ID") }
         }
         Spacer(Modifier.height(8.dp))
         val c = connected
@@ -70,30 +70,30 @@ fun GoogleAccountSection() {
                     }
                 },
                 enabled = !savedClientId.isNullOrBlank(),
-            ) { Text("Accedi con Google") }
+            ) { Text("Sign in with Google") }
         } else {
-            Text("Collegato al canale: ${c.title}", style = MaterialTheme.typography.bodyLarge)
+            Text("Connected to channel: ${c.title}", style = MaterialTheme.typography.bodyLarge)
             val me = myChannel
             if (me != null && me.id != c.id) {
                 Text(
-                    "Attenzione: non è il canale delle tue iscrizioni (${me.title}). Disconnetti e, nella pagina di Google, " +
-                        "scegli quel canale.",
+                    "Careful: this is not your subscriptions channel (${me.title}). Disconnect and, on Google's page, " +
+                        "pick that channel.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else if (me != null) {
-                Text("✓ È il canale delle tue iscrizioni.", style = MaterialTheme.typography.bodyMedium)
+                Text("✓ This is your subscriptions channel.", style = MaterialTheme.typography.bodyMedium)
             }
             Row {
                 TextButton(onClick = {
                     scope.launch {
-                        message = runCatching { "Ricontrollato: ${GoogleAuth.myChannel(context).title}" }
+                        message = runCatching { "Checked again: ${GoogleAuth.myChannel(context).title}" }
                             .getOrElse { it.message }
                     }
-                }) { Text("Ricontrolla") }
+                }) { Text("Check again") }
                 Spacer(Modifier.width(8.dp))
-                TextButton(onClick = { scope.launch { GoogleAuth.disconnect(context); message = "Disconnesso." } }) {
-                    Text("Disconnetti")
+                TextButton(onClick = { scope.launch { GoogleAuth.disconnect(context); message = "Disconnected." } }) {
+                    Text("Disconnect")
                 }
             }
         }

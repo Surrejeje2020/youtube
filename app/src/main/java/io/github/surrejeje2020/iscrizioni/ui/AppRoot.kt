@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -19,11 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.NewReleases
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -32,10 +26,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,20 +41,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-@Composable
-fun AppTheme(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val colors = if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    MaterialTheme(colorScheme = colors, content = content)
-}
 
 /** Le cinque schede della barra in basso. */
 enum class Tab(val label: String, val icon: ImageVector) {
-    Home("Home", Icons.Outlined.Home),
-    Novita("Novità", Icons.Outlined.NewReleases),
-    Canali("Canali", Icons.Outlined.Subscriptions),
-    Suggerimenti("Suggerimenti", Icons.Outlined.AutoAwesome),
-    Impostazioni("Impostazioni", Icons.Outlined.Settings),
+    Home("Home", TabIcons.Home),
+    Novita("New", TabIcons.New),
+    Canali("Channels", TabIcons.Channels),
+    Suggerimenti("Discover", TabIcons.Discover),
+    Impostazioni("Settings", TabIcons.Settings),
 }
 
 @Composable
@@ -77,14 +64,14 @@ fun AppRoot(requestedTab: Tab? = null, onTabConsumed: () -> Unit = {}, vm: FeedV
     val unwatched by vm.repo.unwatchedCount.collectAsState(initial = 0)
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
                         onClick = { tab = t },
                         icon = {
                             if (t == Tab.Novita && unwatched > 0) {
-                                BadgedBox(badge = { Badge { Text(if (unwatched > 99) "99+" else "$unwatched") } }) {
+                                BadgedBox(badge = { Badge(containerColor = Yaru.Orange, contentColor = androidx.compose.ui.graphics.Color.White) { Text(if (unwatched > 99) "99+" else "$unwatched") } }) {
                                     Icon(t.icon, contentDescription = null)
                                 }
                             } else {
@@ -92,6 +79,14 @@ fun AppRoot(requestedTab: Tab? = null, onTabConsumed: () -> Unit = {}, vm: FeedV
                             }
                         },
                         label = { Text(t.label, maxLines = 1) },
+                        // La scheda attiva: pillola arancione chiara e icona arancione, come nel mock-up.
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.tertiary,
+                            selectedTextColor = MaterialTheme.colorScheme.tertiary,
+                            indicatorColor = Yaru.Orange.copy(alpha = 0.20f),
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
                     )
                 }
             }
@@ -140,6 +135,6 @@ private fun ComingSoon(tab: Tab) {
         Spacer(Modifier.height(12.dp))
         Text(tab.label, style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(4.dp))
-        Text("In arrivo", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        Text("Coming soon", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     }
 }

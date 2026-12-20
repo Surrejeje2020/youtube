@@ -24,7 +24,7 @@ import io.github.surrejeje2020.iscrizioni.data.SettingsStore
 import kotlinx.coroutines.launch
 import java.time.Instant
 
-private val intervals = listOf(0 to "Spento", 2 to "Ogni 2 ore", 4 to "Ogni 4 ore", 8 to "Ogni 8 ore", 12 to "Ogni 12 ore")
+private val intervals = listOf(0 to "Off", 2 to "Every 2 hours", 4 to "Every 4 hours", 8 to "Every 8 hours", 12 to "Every 12 hours")
 
 /** Fase 9: ogni quante ore l'app si aggiorna da sola, e com'è andato l'ultimo aggiornamento automatico. */
 @Composable
@@ -55,15 +55,15 @@ fun BackgroundSyncSection() {
             }
         }
         Text(
-            "Solo con rete e batteria non scarica, senza notifiche. Ogni aggiornamento usa circa 110 unità di quota.",
+            "Only with a network and battery not low, no notifications. Each refresh uses about 110 quota units.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             last?.let { run ->
-                "Ultimo aggiornamento automatico: ${timeAgo(Instant.ofEpochMilli(run.at))}" +
-                    (run.error?.let { " · errore: $it" } ?: " · riuscito")
-            } ?: "Nessun aggiornamento automatico ancora.",
+                "Last automatic refresh: ${timeAgo(Instant.ofEpochMilli(run.at))}" +
+                    (run.error?.let { " · error: $it" } ?: " · succeeded")
+            } ?: "No automatic refresh yet.",
             style = MaterialTheme.typography.bodyMedium,
             color = if (last?.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(top = 8.dp),

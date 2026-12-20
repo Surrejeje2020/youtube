@@ -46,22 +46,22 @@ fun SuggestionsSettingsSection() {
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            label = { Text("Modello Claude") },
+            label = { Text("Claude model") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Row {
             OutlinedButton(onClick = { scope.launch { store.setSuggestionsModel(text) } }, enabled = text.trim() != saved) {
-                Text("Salva")
+                Text("Save")
             }
             Spacer(Modifier.width(8.dp))
             TextButton(onClick = { scope.launch { store.setSuggestionsModel(SettingsStore.DEFAULT_SUGGESTIONS_MODEL) } }) {
-                Text("Predefinito")
+                Text("Default")
             }
         }
         Text(
-            "Predefinito: ${SettingsStore.DEFAULT_SUGGESTIONS_MODEL}. Altri esempi: claude-sonnet-5-5 (costa circa la metà), " +
-                "claude-fable-5-2 (il più capace, costa il doppio).",
+            "Default: ${SettingsStore.DEFAULT_SUGGESTIONS_MODEL}. Other examples: claude-sonnet-5-5 (about half the cost), " +
+                "claude-fable-5-2 (the most capable, twice the cost).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -84,7 +84,7 @@ private fun AutoSuggestionsSettings() {
 
     Spacer(Modifier.height(16.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Genera da solo una volta al mese", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text("Generate by itself once a month", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = auto, onCheckedChange = { on ->
             scope.launch {
                 store.setAutoSuggestions(on)
@@ -93,45 +93,45 @@ private fun AutoSuggestionsSettings() {
         })
     }
     Text(
-        if (!auto) "Spento: i suggerimenti si generano solo col pulsante."
+        if (!auto) "Off: suggestions are generated only with the button."
         else {
             val days = lastOk?.let {
                 AutoSuggestions.INTERVAL_DAYS - TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis() - it)
             }
-            "Solo con Wi-Fi; quando sono pronti arriva una notifica. " + when {
-                days == null || days <= 0 -> "La prossima generazione parte appena c'è il Wi-Fi."
-                days == 1L -> "La prossima tra circa 1 giorno."
-                else -> "La prossima tra circa $days giorni."
+            "Wi-Fi only; you get a notification when they're ready. " + when {
+                days == null || days <= 0 -> "The next run starts as soon as there's Wi-Fi."
+                days == 1L -> "The next one in about 1 day."
+                else -> "The next one in about $days days."
             }
         },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OutlinedButton(onClick = { confirmTest = true }, modifier = Modifier.padding(top = 8.dp)) {
-        Text("Prova adesso la generazione automatica")
+        Text("Try the automatic run now")
     }
     if (testStarted) {
         Text(
-            "Avviata in background: tra un minuto circa dovrebbe arrivare la notifica.",
+            "Started in the background: the notification should arrive in about a minute.",
             style = MaterialTheme.typography.bodySmall,
         )
     }
     if (confirmTest) {
         AlertDialog(
             onDismissRequest = { confirmTest = false },
-            title = { Text("Provare la generazione automatica?") },
+            title = { Text("Try the automatic run?") },
             text = {
                 Text(
-                    "Fa subito una generazione come se fosse passato un mese: costa come una generazione normale " +
-                        "(credito Anthropic e quota YouTube). Poi controlla che arrivi la notifica."
+                    "Runs a generation now as if a month had passed: it costs like a normal run " +
+                        "(Anthropic credit and YouTube quota). Then check the notification arrives."
                 )
             },
             confirmButton = {
                 TextButton(onClick = { confirmTest = false; testStarted = true; AutoSuggestions.runNow(context) }) {
-                    Text("Sì, prova")
+                    Text("Yes, try")
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmTest = false }) { Text("Annulla") } },
+            dismissButton = { TextButton(onClick = { confirmTest = false }) { Text("Cancel") } },
         )
     }
 }

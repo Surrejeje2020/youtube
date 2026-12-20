@@ -50,7 +50,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         QuotaTracker.init(applicationContext)
         ErrorLog.init(applicationContext)
         val repo = FeedRepository.get(applicationContext)
-        repo.sync(source = "Aggiornamento automatico")
+        repo.sync(source = "Automatic refresh")
         val error = (repo.status.value as? SyncStatus.Failed)?.message
         SettingsStore(applicationContext).setLastBackgroundRun(System.currentTimeMillis(), error)
         // Niente nuovi tentativi ravvicinati: ci riprova al prossimo giro (risparmia quota e batteria).
