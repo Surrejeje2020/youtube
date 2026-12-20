@@ -39,6 +39,8 @@ data class VideoEntity(
     val thumbnailUrl: String?,
     /** Segnato come visto: automaticamente quando lo si apre dall'app, o a mano col tocco prolungato. */
     val watched: Boolean = false,
+    /** Quando è stato messo in "Guarda dopo"; null se non c'è. Esce dalla lista quando lo si apre. */
+    val watchLaterAt: Long? = null,
 )
 
 /** Una generazione di suggerimenti: quando, con quale modello, quanto è costata e cosa ha risposto Claude. */
@@ -196,6 +198,13 @@ interface VideoDao {
     @Query("SELECT COUNT(*) FROM videos WHERE watched = 0")
     fun unwatchedCount(): Flow<Int>
 
+    /** La lista "Guarda dopo", dall'ultimo aggiunto. */
+    @Query("SELECT * FROM videos WHERE watchLaterAt IS NOT NULL ORDER BY watchLaterAt DESC")
+    fun watchLater(): Flow<List<VideoEntity>>
+
+    @Query("UPDATE videos SET watchLaterAt = :at WHERE id = :id")
+    suspend fun setWatchLater(id: String, at: Long?)
+
     @Query("UPDATE videos SET watched = :watched WHERE id = :id")
     suspend fun setWatched(id: String, watched: Boolean)
 
@@ -221,7 +230,7 @@ interface VideoDao {
         ChannelEntity::class, VideoEntity::class, SuggestionRunEntity::class,
         SuggestionCardEntity::class, DiscardedChannelEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -288,11 +297,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE videos ADD COLUMN watchLaterAt INTEGER")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build().also { instance = it }
         }
     }

@@ -55,7 +55,6 @@ import java.util.Locale
 @Composable
 fun NovitaScreen(vm: FeedViewModel = viewModel()) {
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
     val allVideos by vm.repo.unwatched.collectAsState(initial = null)
     var channelFilter by rememberSaveable { mutableStateOf<String?>(null) }
     // Canali con video da vedere, i più carichi per primi.
@@ -128,14 +127,7 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
                             item(key = "day-$day", contentType = "day") { DayHeader(day, dayVideos.size) }
                             items(dayVideos, key = { it.id }, contentType = { "video" }) { video ->
                                 SwipeToWatch(onSwiped = { vm.markWatched(video) }) {
-                                    VideoCard(
-                                        video,
-                                        onClick = { vm.open(context, video) },
-                                        onLongClick = {
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            vm.toggleWatched(video)
-                                        },
-                                    )
+                                    VideoCardWithMenu(video, vm, onClick = { vm.open(context, video) })
                                 }
                             }
                         }

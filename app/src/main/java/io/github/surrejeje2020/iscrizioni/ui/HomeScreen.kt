@@ -11,6 +11,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.foundation.layout.Box
@@ -76,6 +83,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     fun open(context: Context, video: VideoEntity) {
         viewModelScope.launch {
             repo.setWatched(video.id, true)
+            if (video.watchLaterAt != null) repo.setWatchLater(video.id, false)
             when (settings.player.first()) {
                 io.github.surrejeje2020.iscrizioni.data.PlayerMode.InApp -> PlayerActivity.start(context, video.id)
                 io.github.surrejeje2020.iscrizioni.data.PlayerMode.ChromeTab -> openInChromeTab(context, video.id)
@@ -86,6 +94,10 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleWatched(video: VideoEntity) {
         viewModelScope.launch { repo.setWatched(video.id, !video.watched) }
+    }
+
+    fun toggleWatchLater(video: VideoEntity) {
+        viewModelScope.launch { repo.setWatchLater(video.id, video.watchLaterAt == null) }
     }
 
     fun markWatched(video: VideoEntity) {
@@ -117,8 +129,10 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
     val context = LocalContext.current
     val hideWatched by vm.repo.hideWatched.collectAsState(initial = false)
     val videosFlow = remember(hideWatched) { vm.repo.latestVideos(FeedRepository.FEED_SIZE, hideWatched) }
-    val videos by videosFlow.collectAsState(initial = null)
-    val haptics = LocalHapticFeedback.current
+    val latest by videosFlow.collectAsState(initial = null)
+    val later by vm.repo.watchLater.collectAsState(initial = emptyList())
+    var showLater by rememberSaveable { mutableStateOf(false) }
+    val videos = if (showLater) later else latest
     val status by vm.repo.status.collectAsState()
     val lastSync by vm.repo.lastSync.collectAsState(initial = null)
     val syncing = status is SyncStatus.Running
@@ -139,11 +153,28 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Aggiorna")
             }
         }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(selected = !showLater, onClick = { showLater = false }, label = { Text("Ultimi video") })
+            FilterChip(
+                selected = showLater,
+                onClick = { showLater = true },
+                label = { Text(if (later.isEmpty()) "Guarda dopo" else "Guarda dopo · ${later.size}") },
+            )
+        }
         SyncBanner(status, onRetry = vm::refresh)
         PullToRefreshBox(isRefreshing = syncing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
             val list = videos
             when {
                 list == null -> Unit
+                list.isEmpty() && showLater -> CenteredBox {
+                    Text(
+                        "Guarda dopo è vuota. Tieni premuto un video e scegli \"Guarda dopo\".",
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 list.isEmpty() && syncing -> CenteredBox { CircularProgressIndicator() }
                 list.isEmpty() -> CenteredBox {
                     Text(
@@ -154,14 +185,7 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(list, key = { it.id }, contentType = { "video" }) { video ->
-                        VideoCard(
-                            video,
-                            onClick = { vm.open(context, video) },
-                            onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                vm.toggleWatched(video)
-                            },
-                        )
+                        VideoCardWithMenu(video, vm, onClick = { vm.open(context, video) })
                     }
                     item {
                         Text(
@@ -206,6 +230,33 @@ fun SyncBanner(status: SyncStatus, onRetry: () -> Unit) {
     }
 }
 
+/** Scheda video con il menu della pressione lunga: visto / non visto e Guarda dopo. */
+@Composable
+fun VideoCardWithMenu(video: VideoEntity, vm: FeedViewModel, onClick: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        VideoCard(
+            video,
+            onClick = onClick,
+            onLongClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                menu = true
+            },
+        )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (video.watched) "Segna come non visto" else "Segna come visto") },
+                onClick = { menu = false; vm.toggleWatched(video) },
+            )
+            DropdownMenuItem(
+                text = { Text(if (video.watchLaterAt == null) "Guarda dopo" else "Togli da Guarda dopo") },
+                onClick = { menu = false; vm.toggleWatchLater(video) },
+            )
+        }
+    }
+}
+
 @Composable
 fun VideoCard(video: VideoEntity, onClick: () -> Unit, onLongClick: () -> Unit) {
     Column(
@@ -222,15 +273,19 @@ fun VideoCard(video: VideoEntity, onClick: () -> Unit, onLongClick: () -> Unit) 
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
-            if (video.watched) {
-                Text(
-                    "VISTO",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+            val labels = listOfNotNull("VISTO".takeIf { video.watched }, "GUARDA DOPO".takeIf { video.watchLaterAt != null })
+            if (labels.isNotEmpty()) {
+                Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    labels.forEach { label ->
+                        Text(
+                            label,
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
             if (video.durationSeconds > 0) {
                 Text(

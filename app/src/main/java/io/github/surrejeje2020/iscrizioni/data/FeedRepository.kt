@@ -76,6 +76,10 @@ class FeedRepository private constructor(context: Context) {
 
     suspend fun setWatched(videoId: String, watched: Boolean) = db.videos().setWatched(videoId, watched)
 
+    val watchLater = db.videos().watchLater()
+    suspend fun setWatchLater(videoId: String, on: Boolean) =
+        db.videos().setWatchLater(videoId, if (on) System.currentTimeMillis() else null)
+
     suspend fun markWatched(ids: List<String>) = ids.chunked(500).forEach { db.videos().markWatched(it) }
 
     /** "Segna tutto come visto": i video indicati diventano visti e si ricorda il momento. */

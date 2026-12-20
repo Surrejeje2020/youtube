@@ -47,7 +47,6 @@ import coil3.compose.AsyncImage
 @Composable
 fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
     val channel by remember(channelId) { vm.repo.channel(channelId) }.collectAsState(initial = null)
     val videos by remember(channelId) { vm.repo.videosOfChannel(channelId) }.collectAsState(initial = null)
     var loading by remember(channelId) { mutableStateOf(true) }
@@ -107,14 +106,7 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.id }, contentType = { "video" }) { video ->
-                    VideoCard(
-                        video,
-                        onClick = { vm.open(context, video) },
-                        onLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            vm.toggleWatched(video)
-                        },
-                    )
+                    VideoCardWithMenu(video, vm, onClick = { vm.open(context, video) })
                 }
             }
         }
