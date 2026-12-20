@@ -13,12 +13,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,7 +31,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,11 +45,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import io.github.surrejeje2020.iscrizioni.data.SyncStatus
 import io.github.surrejeje2020.iscrizioni.db.ChannelWithStats
-import androidx.compose.material3.Badge
 import java.time.Instant
 
 /** Ordinamenti dell'elenco dei canali. */
@@ -118,50 +121,47 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        ScreenHeader(
+            "Channels",
+            eyebrow = all?.let {
+                val shown = channels?.size ?: 0
+                if (query.isBlank() && !dormantOnly) "${it.size} subscriptions" else "$shown of ${it.size} subscriptions"
+            },
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("Channels", style = MaterialTheme.typography.headlineMedium)
-                all?.let {
-                    val shown = channels?.size ?: 0
-                    Text(
-                        if (query.isBlank() && !dormantOnly) "${it.size} subscriptions" else "$shown of ${it.size} subscriptions",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-            IconButton(onClick = vm::refreshSubscriptions, enabled = !syncing) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh")
-            }
+            RoundIconButton(TabIcons.Refresh, "Refresh subscriptions", enabled = !syncing, onClick = vm::refreshSubscriptions)
         }
         SyncBanner(status, onRetry = vm::refreshSubscriptions)
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Search a channel") },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Clear")
-                }
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        )
+        // Ricerca a pillola, come nel mock-up.
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp).fillMaxWidth().height(46.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                .padding(start = 16.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(TabIcons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) Text("Search a channel", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(fontFamily = UbuntuSans, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(Yaru.Orange),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                Icon(TabIcons.Close, contentDescription = "Clear", modifier = Modifier.size(20.dp))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterChip(
-                selected = dormantOnly,
-                onClick = { dormantOnly = !dormantOnly },
-                label = { Text("Dormant · $dormantCount") },
-            )
-            ChannelSort.entries.forEach { s ->
-                FilterChip(selected = sort == s, onClick = { sort = s }, label = { Text(s.label) })
-            }
+            ChannelSort.entries.take(1).forEach { s -> Pill(s.label, selected = sort == s) { sort = s } }
+            Pill("Dormant · $dormantCount", selected = dormantOnly, leading = TabIcons.Moon) { dormantOnly = !dormantOnly }
+            ChannelSort.entries.drop(1).forEach { s -> Pill(s.label, selected = sort == s) { sort = s } }
         }
         if (dormantOnly) {
             Text(
@@ -243,25 +243,30 @@ private fun ChannelRow(
     Box {
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Groups…") }, onClick = { menu = false; onGroups() })
-            DropdownMenuItem(text = { Text("Unsubscribe") }, onClick = { menu = false; onUnsubscribe() })
+            DropdownMenuItem(
+                text = { Text("Unsubscribe", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold) },
+                onClick = { menu = false; onUnsubscribe() },
+            )
         }
         Row(
-            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { onLongPress(); menu = true }).padding(horizontal = 20.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { onLongPress(); menu = true }).padding(horizontal = 20.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AsyncImage(
                 model = ch.avatarUrl,
                 contentDescription = null,
-                modifier = Modifier.size(44.dp).clip(CircleShape),
+                modifier = Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
             )
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                Text(ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(
                     (ch.lastVideoAt?.let { "Latest video ${timeAgo(Instant.ofEpochMilli(it))}" } ?: "No long videos found") +
                         (if (groupNames.isEmpty()) "" else " · " + groupNames.joinToString(", ")),
-                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (busy) {
@@ -269,9 +274,13 @@ private fun ChannelRow(
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             } else if (item.unwatched > 0) {
                 Spacer(Modifier.width(8.dp))
-                Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                    Text("${item.unwatched}", modifier = Modifier.padding(horizontal = 2.dp))
-                }
+                Text(
+                    "${item.unwatched}",
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(fontFamily = UbuntuSansMono, fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                    modifier = Modifier.background(Yaru.Orange, CircleShape).widthIn(min = 26.dp).padding(horizontal = 7.dp, vertical = 4.dp),
+                )
             }
         }
     }

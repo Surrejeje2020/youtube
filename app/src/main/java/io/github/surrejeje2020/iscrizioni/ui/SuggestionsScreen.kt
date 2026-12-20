@@ -139,9 +139,8 @@ fun SuggestionsScreen(vm: SuggestionsViewModel = viewModel()) {
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
-                Text("Discover", style = MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.height(12.dp))
+            ScreenHeader("Discover", eyebrow = if (cards.isEmpty()) "Suggested by Claude" else "${cards.size} suggestions")
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
                 Button(onClick = { confirm = true }, enabled = !busy) { Text("Generate suggestions") }
                 Text(
                     "Model: $model (change it in Settings).",

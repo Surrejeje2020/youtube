@@ -15,11 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +53,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -85,7 +89,8 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             repo.setWatched(video.id, true)
             if (video.watchLaterAt != null) repo.setWatchLater(video.id, false)
             when (settings.player.first()) {
-                io.github.surrejeje2020.iscrizioni.data.PlayerMode.InApp -> PlayerActivity.start(context, video.id)
+                io.github.surrejeje2020.iscrizioni.data.PlayerMode.InApp ->
+                    PlayerActivity.start(context, video.id, video.title, video.channelTitle, video.publishedAt)
                 io.github.surrejeje2020.iscrizioni.data.PlayerMode.ChromeTab -> openInChromeTab(context, video.id)
                 io.github.surrejeje2020.iscrizioni.data.PlayerMode.YouTubeApp -> openInYouTube(context, video.id)
             }
@@ -171,34 +176,40 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
     val lastSync by vm.repo.lastSync.collectAsState(initial = null)
     val syncing = status is SyncStatus.Running
 
+    val unwatchedCount by vm.repo.unwatchedCount.collectAsState(initial = 0)
+    val today = remember { java.time.LocalDate.now() }
+
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        ScreenHeader(
+            "Home",
+            eyebrow = headerDate.format(today) + if (unwatchedCount > 0) " · $unwatchedCount new" else "",
         ) {
-            Text("Home", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = { vm.setHideWatched(!hideWatched) }) {
-                Icon(
-                    if (hideWatched) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = if (hideWatched) "Show watched" else "Hide watched",
-                )
-            }
-            IconButton(onClick = vm::refresh, enabled = !syncing) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh")
-            }
+            RoundIconButton(
+                if (hideWatched) TabIcons.EyeOff else TabIcons.Eye,
+                if (hideWatched) "Show watched" else "Hide watched",
+            ) { vm.setHideWatched(!hideWatched) }
+            RoundIconButton(TabIcons.Refresh, "Refresh", enabled = !syncing, onClick = vm::refresh)
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        // Una sola fila: Latest, Watch later, poi (dopo una lineetta) i gruppi.
+        LazyRow(
+            contentPadding = PillRowPadding,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
         ) {
-            FilterChip(selected = !showLater, onClick = { showLater = false }, label = { Text("Latest") })
-            FilterChip(
-                selected = showLater,
-                onClick = { showLater = true },
-                label = { Text(if (later.isEmpty()) "Watch later" else "Watch later · ${later.size}") },
-            )
+            item(key = "latest") { Pill("Latest", selected = !showLater) { showLater = false } }
+            item(key = "later") {
+                Pill(if (later.isEmpty()) "Watch later" else "Watch later · ${later.size}", selected = showLater) { showLater = true }
+            }
+            if (groups.isNotEmpty()) {
+                item(key = "sep") {
+                    Box(Modifier.padding(horizontal = 2.dp).width(1.dp).height(22.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                }
+                items(groups, key = { "g" + it.id }) { g ->
+                    Pill(g.name, selected = group == g.id) { groupPick = if (group == g.id) null else g.id }
+                }
+            }
         }
-        GroupChips(groups, group) { groupPick = it }
         SyncBanner(status, onRetry = vm::refresh)
         PullToRefreshBox(isRefreshing = syncing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
             val list = videos
@@ -225,24 +236,83 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                         textAlign = TextAlign.Center,
                     )
                 }
-                else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(list, key = { it.id }, contentType = { "video" }) { video ->
-                        VideoCardWithMenu(video, vm, onClick = { vm.open(context, video) })
+                else -> {
+                    val zone = remember { java.time.ZoneId.systemDefault() }
+                    // Timeline: il primo video in grande, poi gli altri raggruppati per giorno.
+                    val rest = remember(list) {
+                        list.drop(1).groupBy { Instant.ofEpochMilli(it.publishedAt).atZone(zone).toLocalDate() }
                     }
-                    item {
-                        Text(
-                            lastSync?.let {
-                                "Refreshed ${timeAgo(Instant.ofEpochMilli(it.at))} · last refresh: ${it.units} quota units"
-                            } ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        )
+                    val line = MaterialTheme.colorScheme.outlineVariant
+                    val idleDot = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        val hero = list.first()
+                        item(key = hero.id, contentType = "hero") {
+                            Column(Modifier.timelineRail(line, TimelineDot.Hero, idleDot).padding(start = TIMELINE_START, end = 20.dp, bottom = 18.dp)) {
+                                Eyebrow(if (showLater) "Next up" else "Latest", Modifier.padding(top = 2.dp, bottom = 8.dp))
+                                VideoCardWithMenu(hero, vm, onClick = { vm.open(context, hero) }, padding = PaddingValues(0.dp))
+                            }
+                        }
+                        rest.forEach { (day, dayVideos) ->
+                            item(key = "day-$day", contentType = "day") {
+                                Eyebrow(
+                                    dayLabel(day),
+                                    Modifier.fillMaxWidth().timelineRail(line, TimelineDot.Small, idleDot)
+                                        .padding(start = TIMELINE_START, end = 20.dp, bottom = 6.dp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            items(dayVideos, key = { it.id }, contentType = { "video" }) { video ->
+                                Box(Modifier.timelineRail(line, null, idleDot)) {
+                                    VideoCardWithMenu(
+                                        video, vm, onClick = { vm.open(context, video) }, thumbWidth = 128.dp,
+                                        padding = PaddingValues(start = TIMELINE_START, end = 20.dp, top = 8.dp, bottom = 8.dp),
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            Text(
+                                lastSync?.let {
+                                    "Refreshed ${timeAgo(Instant.ofEpochMilli(it.at))} · last refresh: ${it.units} quota units"
+                                } ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+private val headerDate = java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d", java.util.Locale.ENGLISH)
+
+/** Distanza da sinistra del contenuto nella timeline: margine, binario e spazio. */
+private val TIMELINE_START = 46.dp
+
+private enum class TimelineDot { Hero, Small }
+
+/** Disegna il binario della timeline a sinistra: una linea verticale e, se serve, il pallino. */
+private fun Modifier.timelineRail(line: Color, dot: TimelineDot?, idleDot: Color): Modifier = drawBehind {
+    val x = 27.dp.toPx()
+    val dotY = 10.dp.toPx()
+    val r = when (dot) {
+        TimelineDot.Hero -> 6.dp.toPx()
+        TimelineDot.Small -> 4.dp.toPx()
+        null -> 0f
+    }
+    val top = if (dot == null) 0f else dotY + r + 6.dp.toPx()
+    drawLine(line, Offset(x, top), Offset(x, size.height), strokeWidth = 2.dp.toPx())
+    when (dot) {
+        TimelineDot.Hero -> {
+            drawCircle(Yaru.Orange.copy(alpha = 0.22f), r + 4.dp.toPx(), Offset(x, dotY))
+            drawCircle(Yaru.Orange, r, Offset(x, dotY))
+        }
+        TimelineDot.Small -> drawCircle(idleDot, r, Offset(x, dotY - 4.dp.toPx()))
+        null -> Unit
     }
 }
 
@@ -274,13 +344,21 @@ fun SyncBanner(status: SyncStatus, onRetry: () -> Unit) {
 
 /** Scheda video con il menu della pressione lunga: visto / non visto e Guarda dopo. */
 @Composable
-fun VideoCardWithMenu(video: VideoEntity, vm: FeedViewModel, onClick: () -> Unit) {
+fun VideoCardWithMenu(
+    video: VideoEntity,
+    vm: FeedViewModel,
+    onClick: () -> Unit,
+    thumbWidth: Dp? = null,
+    padding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+) {
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     Box {
         VideoCard(
             video,
+            thumbWidth = thumbWidth,
+            padding = padding,
             onClick = onClick,
             onLongClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -304,56 +382,78 @@ fun VideoCardWithMenu(video: VideoEntity, vm: FeedViewModel, onClick: () -> Unit
     }
 }
 
+/**
+ * Scheda di un video. Senza [thumbWidth] è la scheda grande (miniatura a tutta larghezza);
+ * con [thumbWidth] è una riga con la miniatura a sinistra.
+ */
 @Composable
-fun VideoCard(video: VideoEntity, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .alpha(if (video.watched) 0.5f else 1f)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        Box {
-            AsyncImage(
-                model = video.thumbnailUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-            val labels = listOfNotNull("VISTO".takeIf { video.watched }, "WATCH LATER".takeIf { video.watchLaterAt != null })
-            if (labels.isNotEmpty()) {
-                Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    labels.forEach { label ->
-                        Text(
-                            label,
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
+fun VideoCard(
+    video: VideoEntity,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    thumbWidth: Dp? = null,
+    padding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+) {
+    val meta = "${video.channelTitle} · ${timeAgo(Instant.ofEpochMilli(video.publishedAt))}"
+    val clickable = Modifier.fillMaxWidth()
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        .alpha(if (video.watched) 0.55f else 1f)
+        .padding(padding)
+    if (thumbWidth == null) {
+        Column(clickable) {
+            Box {
+                AsyncImage(
+                    model = video.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                )
+                if (video.watched) ThumbBadge("WATCHED", Modifier.align(Alignment.TopStart).padding(8.dp), size = 10)
+                if (video.durationSeconds > 0) {
+                    ThumbBadge(formatDuration(video.durationSeconds), Modifier.align(Alignment.BottomEnd).padding(8.dp), size = 12)
                 }
             }
-            if (video.durationSeconds > 0) {
-                Text(
-                    formatDuration(video.durationSeconds),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                video.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(meta, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (video.watchLaterAt != null) {
+                Spacer(Modifier.height(6.dp))
+                OutlineTag("Watch later")
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(video.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(
-            "${video.channelTitle} · ${timeAgo(Instant.ofEpochMilli(video.publishedAt))}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    } else {
+        Row(clickable, verticalAlignment = Alignment.Top) {
+            Box {
+                AsyncImage(
+                    model = video.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.width(thumbWidth).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                )
+                if (video.watched) ThumbBadge("WATCHED", Modifier.align(Alignment.TopStart).padding(5.dp), size = 10)
+                if (video.durationSeconds > 0) {
+                    ThumbBadge(formatDuration(video.durationSeconds), Modifier.align(Alignment.BottomEnd).padding(5.dp))
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    video.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(meta, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (video.watchLaterAt != null) {
+                    Spacer(Modifier.height(6.dp))
+                    OutlineTag("Watch later")
+                }
+            }
+        }
     }
 }
 

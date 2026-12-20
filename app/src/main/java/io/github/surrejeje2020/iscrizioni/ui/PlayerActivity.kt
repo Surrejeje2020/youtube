@@ -25,6 +25,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.core.view.WindowCompat
+import io.github.surrejeje2020.iscrizioni.R
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
@@ -36,7 +37,10 @@ class PlayerActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var web: WebView
     private var fullscreenView: View? = null
-    private lateinit var buttons: LinearLayout
+    private lateinit var column: LinearLayout
+    private lateinit var webHolder: FrameLayout
+    private val chrome = mutableListOf<View>()
+    private val dark get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private var nightOverlay: View? = null
     private lateinit var videoId: String
 
@@ -53,7 +57,7 @@ class PlayerActivity : Activity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        root = FrameLayout(this)
         web = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
             settings.javaScriptEnabled = true
@@ -86,18 +90,11 @@ class PlayerActivity : Activity() {
                 }
             }
         }
-        root.addView(web, FrameLayout.LayoutParams(MATCH, MATCH))
-        buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(pill("Listen in YouTube Music") { openInYouTubeMusic(this@PlayerActivity, videoId); finish() })
-            addView(pill("Night mode") { startNightMode() })
-        }
-        root.addView(
-            buttons,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(72) },
-        )
+        webHolder = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        webHolder.addView(web, FrameLayout.LayoutParams(MATCH, MATCH))
+        column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        buildPortraitChrome()
+        root.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
         applyLayout()
 
@@ -111,29 +108,122 @@ class PlayerActivity : Activity() {
         if (::web.isInitialized) applyLayout()
     }
 
-    /** In verticale il video sta in alto a 16:9 con i pulsanti sotto; in orizzontale occupa tutto lo schermo. */
+    /**
+     * In verticale (build 36, come nel mock-up): "NOW PLAYING", il video a 16:9, titolo e canale,
+     * poi i due pulsanti grandi a pillola. In orizzontale il video occupa tutto lo schermo.
+     */
     private fun applyLayout() {
         val portrait = resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
         val width = resources.displayMetrics.widthPixels
-        web.layoutParams = if (portrait) {
-            FrameLayout.LayoutParams(MATCH, width * 9 / 16, Gravity.CENTER_VERTICAL)
-        } else {
-            FrameLayout.LayoutParams(MATCH, MATCH)
-        }
-        buttons.visibility = if (portrait) View.VISIBLE else View.GONE
+        webHolder.layoutParams = LinearLayout.LayoutParams(MATCH, if (portrait) width * 9 / 16 else MATCH)
+        chrome.forEach { it.visibility = if (portrait) View.VISIBLE else View.GONE }
+        root.setBackgroundColor(if (portrait) bg else Color.BLACK)
     }
+
+    private val bg get() = if (dark) 0xFF242424.toInt() else 0xFFFAFAFA.toInt()
+    private val fg get() = if (dark) 0xFFF2F0EE.toInt() else 0xFF262626.toInt()
+    private val muted get() = if (dark) 0xFFABA7A3.toInt() else 0xFF66615C.toInt()
+    private val btn get() = if (dark) 0xFF2F2F2F.toInt() else 0xFFEFEDEA.toInt()
+    private val border get() = if (dark) 0xFF4A4542.toInt() else 0xFFD6D1CC.toInt()
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
-    private fun pill(label: String, onClick: () -> Unit) = TextView(this).apply {
-        text = label
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        setPadding(dp(24), dp(12), dp(24), dp(12))
-        background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(0x33FFFFFF) }
+    private fun text(value: String, sizeSp: Float, weight: Int, color: Int, mono: Boolean = false) = TextView(this).apply {
+        text = value
+        setTextColor(color)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        typeface = resources.getFont(if (mono) R.font.ubuntu_sans_mono else R.font.ubuntu_sans)
+        fontVariationSettings = "'wght' $weight"
+    }
+
+    private fun buildPortraitChrome() {
+        val title = intent.getStringExtra(EXTRA_TITLE)
+        val channel = intent.getStringExtra(EXTRA_CHANNEL)
+        val published = intent.getLongExtra(EXTRA_PUBLISHED, 0L)
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(20), dp(12), dp(12))
+            addView(
+                android.widget.ImageView(this@PlayerActivity).apply {
+                    setImageResource(R.drawable.ic_player_back)
+                    imageTintList = android.content.res.ColorStateList.valueOf(fg)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(btn) }
+                    contentDescription = "Back"
+                    setOnClickListener { finish() }
+                },
+                LinearLayout.LayoutParams(dp(44), dp(44)),
+            )
+            addView(
+                text("NOW PLAYING", 12f, 700, muted, mono = true).apply { letterSpacing = 0.12f },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(10) },
+            )
+        }
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), 0)
+            if (!title.isNullOrBlank()) {
+                addView(text(title, 22f, 800, fg).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END })
+            }
+            if (!channel.isNullOrBlank()) {
+                val ago = if (published > 0) " · " + timeAgo(java.time.Instant.ofEpochMilli(published)) else ""
+                // Canale in grassetto e, dopo, quando è uscito in grigio.
+                val line = android.text.SpannableString(channel + ago).apply {
+                    setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, channel.length, 0)
+                    setSpan(android.text.style.ForegroundColorSpan(muted), channel.length, length, 0)
+                    setSpan(android.text.style.RelativeSizeSpan(13f / 15f), channel.length, length, 0)
+                }
+                addView(
+                    text("", 15f, 500, fg).apply { setText(line); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                    LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) },
+                )
+            }
+            addView(
+                bigPill("Listen in YouTube Music", R.drawable.ic_player_music, filled = true) {
+                    openInYouTubeMusic(this@PlayerActivity, videoId); finish()
+                },
+                LinearLayout.LayoutParams(MATCH, dp(56)).apply { topMargin = dp(28) },
+            )
+            addView(
+                bigPill("Night mode", R.drawable.ic_player_moon, filled = false) { startNightMode() },
+                LinearLayout.LayoutParams(MATCH, dp(56)).apply { topMargin = dp(12) },
+            )
+            addView(
+                text("With YouTube Premium, YouTube Music keeps playing with the screen locked.", 13f, 400, muted).apply {
+                    gravity = Gravity.CENTER
+                    setLineSpacing(0f, 1.3f)
+                },
+                LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(14); marginStart = dp(8); marginEnd = dp(8)
+                },
+            )
+        }
+        column.addView(header, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(webHolder, LinearLayout.LayoutParams(MATCH, MATCH))
+        column.addView(details, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        chrome += header
+        chrome += details
+    }
+
+    /** Pulsante grande a pillola: pieno arancione oppure solo bordo. */
+    private fun bigPill(label: String, icon: Int, filled: Boolean, onClick: () -> Unit) = text(label, 16f, 700, if (filled) Color.WHITE else fg).apply {
+        gravity = Gravity.CENTER
+        background = GradientDrawable().apply {
+            cornerRadius = dp(28).toFloat()
+            if (filled) setColor(0xFFE95420.toInt()) else { setColor(Color.TRANSPARENT); setStroke(dp(2), border) }
+        }
+        val d = getDrawable(icon)!!.mutate().apply { setTint(if (filled) Color.WHITE else fg) }
+        setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null)
+        compoundDrawablePadding = dp(10)
+        // L'icona resta accanto al testo, non sul bordo sinistro.
+        post {
+            val textWidth = paint.measureText(label) + d.intrinsicWidth + compoundDrawablePadding
+            val side = ((width - textWidth) / 2).toInt().coerceAtLeast(dp(16))
+            setPadding(side, 0, side, 0)
+        }
         setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { topMargin = dp(12) }
     }
 
     /**
@@ -232,8 +322,18 @@ class PlayerActivity : Activity() {
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private val ID_PATTERN = Regex("[A-Za-z0-9_-]{6,20}")
 
-        fun start(context: Context, videoId: String) {
-            context.startActivity(Intent(context, PlayerActivity::class.java).putExtra(EXTRA_VIDEO_ID, videoId))
+        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_CHANNEL = "channel"
+        private const val EXTRA_PUBLISHED = "published"
+
+        fun start(context: Context, videoId: String, title: String? = null, channel: String? = null, publishedAt: Long = 0L) {
+            context.startActivity(
+                Intent(context, PlayerActivity::class.java)
+                    .putExtra(EXTRA_VIDEO_ID, videoId)
+                    .putExtra(EXTRA_TITLE, title)
+                    .putExtra(EXTRA_CHANNEL, channel)
+                    .putExtra(EXTRA_PUBLISHED, publishedAt),
+            )
         }
     }
 }

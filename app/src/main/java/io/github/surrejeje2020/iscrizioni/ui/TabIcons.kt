@@ -54,4 +54,19 @@ object TabIcons {
         "settings",
         listOf("M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1", circle(15f, 7f, 2f), circle(9f, 12f, 2f), circle(17f, 17f, 2f)),
     )
+
+    // Icone dei pulsanti (build 36), dallo stesso mock-up.
+    val Eye = icon("eye", listOf("M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z", circle(12f, 12f, 2.8f)))
+    val EyeOff = icon("eye-off", listOf("M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z", circle(12f, 12f, 2.8f), "M4 4l16 16"))
+    val Refresh = icon("refresh", listOf("M20 11a8 8 0 1 0-2.3 5.7", "M20 4.5V11h-6.5"))
+    val AllSeen = icon("all-seen", listOf("m2.5 12.5 4.5 4.5L17 7", "m12 16.5 1 .5L22 7"))
+    val Check = icon("check", listOf("m4 12.5 5 5L20 6.5"))
+    val Headphones = icon(
+        "headphones",
+        listOf("M4 14v-2a8 8 0 0 1 16 0v2", "M4.5 14h3v6h-3a1.5 1.5 0 0 1-1.5-1.5v-3A1.5 1.5 0 0 1 4.5 14z", "M16.5 14h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3z"),
+    )
+    val Moon = icon("moon", listOf("M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"))
+    val Back = icon("back", listOf("M15 5.5 8.5 12l6.5 6.5"))
+    val Search = icon("search", listOf(circle(11f, 11f, 6.5f), "m16 16 4.5 4.5"))
+    val Close = icon("close", listOf("M6 6l12 12M18 6 6 18"))
 }

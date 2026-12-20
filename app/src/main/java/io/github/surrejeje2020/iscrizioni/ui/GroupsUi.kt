@@ -38,18 +38,15 @@ import io.github.surrejeje2020.iscrizioni.db.ChannelGroupEntity
 fun GroupChips(groups: List<ChannelGroupEntity>, selected: Long?, onSelect: (Long?) -> Unit) {
     if (groups.isEmpty()) return
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PillRowPadding,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(vertical = 4.dp),
     ) {
         item(key = "all-groups") {
-            FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("All channels") })
+            Pill("All channels", selected = selected == null) { onSelect(null) }
         }
         items(groups, key = { it.id }) { g ->
-            FilterChip(
-                selected = selected == g.id,
-                onClick = { onSelect(if (selected == g.id) null else g.id) },
-                label = { Text(g.name, maxLines = 1) },
-            )
+            Pill(g.name, selected = selected == g.id) { onSelect(if (selected == g.id) null else g.id) }
         }
     }
 }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,24 +61,25 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+            RoundIconButton(TabIcons.Back, "Back", onClick = onBack)
+            Spacer(Modifier.width(12.dp))
             AsyncImage(
                 model = channel?.avatarUrl,
                 contentDescription = null,
-                modifier = Modifier.size(40.dp).clip(CircleShape),
+                modifier = Modifier.size(42.dp).clip(CircleShape),
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     channel?.title.orEmpty(),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                videos?.let { Text("${it.size} saved videos", style = MaterialTheme.typography.bodySmall) }
+                videos?.let { Eyebrow("${it.size} saved videos", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (loading || unsubscribing) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -106,7 +106,7 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.id }, contentType = { "video" }) { video ->
-                    VideoCardWithMenu(video, vm, onClick = { vm.open(context, video) })
+                    VideoCardWithMenu(video, vm, onClick = { vm.open(context, video) }, thumbWidth = 150.dp)
                 }
             }
         }

@@ -31,42 +31,41 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen() {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
-    ) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(24.dp))
-        SectionTitle("Your channel")
-        MyChannelSection()
-        Spacer(Modifier.height(32.dp))
-        SectionTitle("Google sign-in")
-        GoogleAccountSection()
-        Spacer(Modifier.height(32.dp))
-        SectionTitle("API keys")
-        ApiKeysSection()
-        Spacer(Modifier.height(32.dp))
-        SectionTitle("Discover")
-        SuggestionsSettingsSection()
-        Spacer(Modifier.height(32.dp))
-        SectionTitle("Automatic refresh")
-        BackgroundSyncSection()
-        Spacer(Modifier.height(32.dp))
-        SectionTitle("Playback")
-        PlayerSection()
-        Spacer(Modifier.height(32.dp))
-        SectionTitle("Diagnostics")
-        DiagnosticsSection()
-        Spacer(Modifier.height(32.dp))
-        SectionTitle("App")
-        UpdateSection()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ScreenHeader("Settings", eyebrow = "Iscrizioni")
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp)) {
+            SectionTitle("Your channel")
+            MyChannelSection()
+            Spacer(Modifier.height(32.dp))
+            SectionTitle("Google sign-in")
+            GoogleAccountSection()
+            Spacer(Modifier.height(32.dp))
+            SectionTitle("API keys")
+            ApiKeysSection()
+            Spacer(Modifier.height(32.dp))
+            SectionTitle("Discover")
+            SuggestionsSettingsSection()
+            Spacer(Modifier.height(32.dp))
+            SectionTitle("Automatic refresh")
+            BackgroundSyncSection()
+            Spacer(Modifier.height(32.dp))
+            SectionTitle("Playback")
+            PlayerSection()
+            Spacer(Modifier.height(32.dp))
+            SectionTitle("Diagnostics")
+            DiagnosticsSection()
+            Spacer(Modifier.height(32.dp))
+            SectionTitle("App")
+            UpdateSection()
+        }
     }
 }
 
 @Composable
 fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-    Spacer(Modifier.height(4.dp))
-    HorizontalDivider()
+    Eyebrow(text, size = 12)
+    Spacer(Modifier.height(8.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Spacer(Modifier.height(12.dp))
 }
 
