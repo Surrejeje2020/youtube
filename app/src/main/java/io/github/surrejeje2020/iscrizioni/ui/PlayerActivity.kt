@@ -43,11 +43,18 @@ class PlayerActivity : Activity() {
     private val dark get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private var nightOverlay: View? = null
     private lateinit var videoId: String
+    private var resumeAt = 0L
+    // Ultima posizione comunicata dal player (secondi), salvata in History.
+    @Volatile private var lastPosition = 0L
+    @Volatile private var lastDuration = 0L
+    @Volatile private var ended = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         videoId = intent.getStringExtra(EXTRA_VIDEO_ID)?.takeIf { ID_PATTERN.matches(it) } ?: return finish()
+        // Si riparte qualche secondo prima di dove ci si era fermati.
+        resumeAt = intent.getLongExtra(EXTRA_RESUME, 0L).let { if (it > 10) it - 5 else 0L }
         // Finché il player è aperto lo schermo non si spegne da solo.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -77,6 +84,8 @@ class PlayerActivity : Activity() {
                     return false
                 }
             }
+            // Il player comunica ogni pochi secondi a che punto è (solo numeri: posizione, durata, finito).
+            addJavascriptInterface(ProgressBridge(), "RossTube")
             webChromeClient = object : WebChromeClient() {
                 // Il tasto "schermo intero" del player.
                 override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -180,6 +189,17 @@ class PlayerActivity : Activity() {
                     LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) },
                 )
             }
+            if (resumeAt > 0) {
+                addView(
+                    text("Resumed at ${formatDuration(resumeAt)} · Start over", 14f, 700, if (dark) 0xFFF37D4E.toInt() else 0xFFC7431A.toInt()).apply {
+                        setPadding(0, dp(10), 0, dp(4))
+                        setOnClickListener {
+                            web.evaluateJavascript("if (player && player.seekTo) player.seekTo(0, true);", null)
+                            visibility = View.GONE
+                        }
+                    },
+                )
+            }
             addView(
                 bigPill("Listen in YouTube Music", R.drawable.ic_player_music, filled = true) {
                     openInYouTubeMusic(this@PlayerActivity, videoId); finish()
@@ -275,8 +295,31 @@ class PlayerActivity : Activity() {
         }
     }
 
+    /** Riceve la posizione dal player; il salvataggio vero avviene nel repository, fuori dall'Activity. */
+    private inner class ProgressBridge {
+        @android.webkit.JavascriptInterface
+        fun progress(seconds: Double, duration: Double, hasEnded: Boolean) {
+            if (seconds.isNaN() || duration.isNaN() || seconds < 0 || duration < 0) return
+            lastPosition = seconds.toLong()
+            lastDuration = duration.toLong()
+            if (hasEnded) ended = true
+            if (hasEnded) saveProgress()
+        }
+
+        @android.webkit.JavascriptInterface
+        fun save() = saveProgress()
+    }
+
+    private fun saveProgress() {
+        if (lastPosition > 0 || ended) {
+            io.github.surrejeje2020.iscrizioni.data.FeedRepository.get(this)
+                .savePosition(videoId, lastPosition, lastDuration, ended)
+        }
+    }
+
     override fun onPause() {
         super.onPause()
+        saveProgress()
         web.onPause()
     }
 
@@ -286,6 +329,7 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (::videoId.isInitialized) saveProgress()
         if (::web.isInitialized) {
             web.loadUrl("about:blank")
             web.destroy()
@@ -314,12 +358,25 @@ class PlayerActivity : Activity() {
           var tag = document.createElement('script');
           tag.src = 'https://www.youtube.com/iframe_api';
           document.head.appendChild(tag);
+          var player;
+          function report(endedNow) {
+            if (!player || !player.getCurrentTime || !window.RossTube) return;
+            RossTube.progress(player.getCurrentTime() || 0, player.getDuration() || 0, !!endedNow);
+          }
           function onYouTubeIframeAPIReady() {
-            new YT.Player('player', {
+            player = new YT.Player('player', {
               width: '100%', height: '100%', videoId: '$videoId',
-              playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: '$ORIGIN' },
-              events: { onReady: function (e) { e.target.playVideo(); } }
+              playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: $resumeAt, origin: '$ORIGIN' },
+              events: {
+                onReady: function (e) { e.target.playVideo(); },
+                onStateChange: function (e) {
+                  if (e.data === 0) report(true);
+                  else if (e.data === 2) { report(false); RossTube.save(); }
+                }
+              }
             });
+            setInterval(function () { report(false); }, 3000);
+            setInterval(function () { if (window.RossTube) RossTube.save(); }, 15000);
           }
         </script>
         </body></html>
@@ -334,14 +391,19 @@ class PlayerActivity : Activity() {
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_CHANNEL = "channel"
         private const val EXTRA_PUBLISHED = "published"
+        private const val EXTRA_RESUME = "resume"
 
-        fun start(context: Context, videoId: String, title: String? = null, channel: String? = null, publishedAt: Long = 0L) {
+        fun start(
+            context: Context, videoId: String, title: String? = null, channel: String? = null, publishedAt: Long = 0L,
+            resumeAt: Long = 0L,
+        ) {
             context.startActivity(
                 Intent(context, PlayerActivity::class.java)
                     .putExtra(EXTRA_VIDEO_ID, videoId)
                     .putExtra(EXTRA_TITLE, title)
                     .putExtra(EXTRA_CHANNEL, channel)
-                    .putExtra(EXTRA_PUBLISHED, publishedAt),
+                    .putExtra(EXTRA_PUBLISHED, publishedAt)
+                    .putExtra(EXTRA_RESUME, resumeAt),
             )
         }
     }

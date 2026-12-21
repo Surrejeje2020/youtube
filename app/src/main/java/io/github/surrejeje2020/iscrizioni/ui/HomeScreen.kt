@@ -86,19 +86,29 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(context: Context, video: VideoEntity) {
         viewModelScope.launch {
-            repo.setWatched(video.id, true)
-            if (video.watchLaterAt != null) repo.setWatchLater(video.id, false)
+            repo.setOpened(video.id)
             when (settings.player.first()) {
-                io.github.surrejeje2020.iscrizioni.data.PlayerMode.InApp ->
-                    PlayerActivity.start(context, video.id, video.title, video.channelTitle, video.publishedAt)
+                io.github.surrejeje2020.iscrizioni.data.PlayerMode.InApp -> PlayerActivity.start(
+                    context, video.id, video.title, video.channelTitle, video.publishedAt,
+                    resumeAt = if (video.finishedAt == null) video.positionSeconds else 0L,
+                )
                 io.github.surrejeje2020.iscrizioni.data.PlayerMode.ChromeTab -> openInChromeTab(context, video.id)
                 io.github.surrejeje2020.iscrizioni.data.PlayerMode.YouTubeApp -> openInYouTube(context, video.id)
             }
         }
     }
 
+    /** Dal menu: "Mark as watched" lo mette in Watched, "Mark as unwatched" lo fa tornare nuovo. */
     fun toggleWatched(video: VideoEntity) {
-        viewModelScope.launch { repo.setWatched(video.id, !video.watched) }
+        viewModelScope.launch { if (video.finishedAt != null) repo.reset(video.id) else repo.setFinished(video.id) }
+    }
+
+    fun removeFromHistory(video: VideoEntity) {
+        viewModelScope.launch { repo.removeFromHistory(video.id) }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch { repo.clearHistory() }
     }
 
     /** Crea un gruppo e ci mette subito il canale da cui lo si è creato. */
@@ -117,16 +127,14 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     /** Apre il video in YouTube Music (con Premium continua a schermo bloccato). */
     fun openInMusic(context: Context, video: VideoEntity) {
         viewModelScope.launch {
-            repo.setWatched(video.id, true)
-            if (video.watchLaterAt != null) repo.setWatchLater(video.id, false)
+            repo.setOpened(video.id)
             openInYouTubeMusic(context, video.id)
         }
     }
 
     fun openInYouTubeApp(context: Context, video: VideoEntity) {
         viewModelScope.launch {
-            repo.setWatched(video.id, true)
-            if (video.watchLaterAt != null) repo.setWatchLater(video.id, false)
+            repo.setOpened(video.id)
             openInYouTube(context, video.id)
         }
     }
@@ -174,12 +182,24 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
     }
     val latest by videosFlow.collectAsState(initial = null)
     val allLater by vm.repo.watchLater.collectAsState(initial = emptyList())
-    val later = remember(allLater, members, group) {
-        if (group == null) allLater
-        else members.filter { it.groupId == group }.map { it.channelId }.toSet().let { ids -> allLater.filter { it.channelId in ids } }
+    val allHistory by vm.repo.history.collectAsState(initial = emptyList())
+    val allFinished by vm.repo.finished.collectAsState(initial = emptyList())
+    // Con un gruppo scelto, anche le liste personali mostrano solo i suoi canali.
+    val groupChannels = remember(members, group) { group?.let { g -> members.filter { it.groupId == g }.map { it.channelId }.toSet() } }
+    fun List<VideoEntity>.inGroup() = groupChannels?.let { ids -> filter { it.channelId in ids } } ?: this
+    val later = remember(allLater, groupChannels) { allLater.inGroup() }
+    val history = remember(allHistory, groupChannels) { allHistory.inGroup() }
+    val finished = remember(allFinished, groupChannels) { allFinished.inGroup() }
+    var modeName by rememberSaveable { mutableStateOf(HomeMode.Latest.name) }
+    val mode = HomeMode.valueOf(modeName)
+    val showLater = mode == HomeMode.Later
+    val videos = when (mode) {
+        HomeMode.Latest -> latest
+        HomeMode.Later -> later
+        HomeMode.History -> history
+        HomeMode.Watched -> finished
     }
-    var showLater by rememberSaveable { mutableStateOf(false) }
-    val videos = if (showLater) later else latest
+    var confirmClear by remember { mutableStateOf(false) }
     val status by vm.repo.status.collectAsState()
     val lastSync by vm.repo.lastSync.collectAsState(initial = null)
     val syncing = status is SyncStatus.Running
@@ -205,10 +225,18 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
         ) {
-            item(key = "latest") { Pill("Latest", selected = !showLater) { showLater = false } }
+            item(key = "latest") { Pill("Latest", selected = mode == HomeMode.Latest) { modeName = HomeMode.Latest.name } }
             item(key = "later") {
-                Pill(if (later.isEmpty()) "Watch later" else "Watch later · ${later.size}", selected = showLater) { showLater = true }
+                Pill(if (later.isEmpty()) "Watch later" else "Watch later · ${later.size}", selected = mode == HomeMode.Later) {
+                    modeName = HomeMode.Later.name
+                }
             }
+            item(key = "history") {
+                Pill(if (history.isEmpty()) "History" else "History · ${history.size}", selected = mode == HomeMode.History) {
+                    modeName = HomeMode.History.name
+                }
+            }
+            item(key = "watched") { Pill("Watched", selected = mode == HomeMode.Watched) { modeName = HomeMode.Watched.name } }
             if (groups.isNotEmpty()) {
                 item(key = "sep") {
                     Box(Modifier.padding(horizontal = 2.dp).width(1.dp).height(22.dp).background(MaterialTheme.colorScheme.outlineVariant))
@@ -223,6 +251,12 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
             val list = videos
             when {
                 list == null -> Unit
+                list.isEmpty() && mode == HomeMode.History -> CenteredBox {
+                    Text("History is empty. Videos you start and don't finish show up here, ready to resume.", textAlign = TextAlign.Center)
+                }
+                list.isEmpty() && mode == HomeMode.Watched -> CenteredBox {
+                    Text("Nothing finished yet. A video moves here when you watch past 90% of it, or mark it as watched.", textAlign = TextAlign.Center)
+                }
                 list.isEmpty() && showLater -> CenteredBox {
                     Text(
                         if (group != null) "No videos from this group in Watch later."
@@ -247,8 +281,16 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                 else -> {
                     val zone = remember { java.time.ZoneId.systemDefault() }
                     // Timeline: il primo video in grande, poi gli altri raggruppati per giorno.
-                    val rest = remember(list) {
-                        list.drop(1).groupBy { Instant.ofEpochMilli(it.publishedAt).atZone(zone).toLocalDate() }
+                    // In History e Watched i giorni sono quelli in cui li hai aperti o finiti, non quelli di uscita.
+                    val rest = remember(list, mode) {
+                        list.drop(1).groupBy { v ->
+                            val at = when (mode) {
+                                HomeMode.History -> v.openedAt ?: v.publishedAt
+                                HomeMode.Watched -> v.finishedAt ?: v.publishedAt
+                                else -> v.publishedAt
+                            }
+                            Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+                        }
                     }
                     val line = MaterialTheme.colorScheme.outlineVariant
                     val idleDot = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
@@ -256,7 +298,15 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                         val hero = list.first()
                         item(key = hero.id, contentType = "hero") {
                             Column(Modifier.timelineRail(line, TimelineDot.Hero, idleDot).padding(start = TIMELINE_START, end = 20.dp, bottom = 18.dp)) {
-                                Eyebrow(if (showLater) "Next up" else "Latest", Modifier.padding(top = 2.dp, bottom = 8.dp))
+                                Eyebrow(
+                                    when (mode) {
+                                        HomeMode.Latest -> "Latest"
+                                        HomeMode.Later -> "Next up"
+                                        HomeMode.History -> "Continue"
+                                        HomeMode.Watched -> "Last finished"
+                                    },
+                                    Modifier.padding(top = 2.dp, bottom = 8.dp),
+                                )
                                 VideoCardWithMenu(hero, vm, onClick = { vm.open(context, hero) }, padding = PaddingValues(0.dp))
                             }
                         }
@@ -278,6 +328,11 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                                 }
                             }
                         }
+                        if (mode == HomeMode.History) item(key = "clear") {
+                            TextButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                Text("Clear history", color = MaterialTheme.colorScheme.tertiary)
+                            }
+                        }
                         item {
                             Text(
                                 lastSync?.let {
@@ -294,7 +349,18 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
             }
         }
     }
+    if (confirmClear) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear history?") },
+            text = { Text("Started videos leave History and forget where you stopped. Watched stays as it is.") },
+            confirmButton = { TextButton(onClick = { vm.clearHistory(); confirmClear = false }) { Text("Clear") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
+    }
 }
+
+private enum class HomeMode { Latest, Later, History, Watched }
 
 private val headerDate = java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d", java.util.Locale.ENGLISH)
 
@@ -375,9 +441,15 @@ fun VideoCardWithMenu(
         )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
-                text = { Text(if (video.watched) "Mark as unwatched" else "Mark as watched") },
+                text = { Text(if (video.finishedAt != null) "Mark as unwatched" else "Mark as watched") },
                 onClick = { menu = false; vm.toggleWatched(video) },
             )
+            if (video.openedAt != null && video.finishedAt == null) {
+                DropdownMenuItem(
+                    text = { Text("Remove from History") },
+                    onClick = { menu = false; vm.removeFromHistory(video) },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(if (video.watchLaterAt == null) "Watch later" else "Remove from Watch later") },
                 onClick = { menu = false; vm.toggleWatchLater(video) },
@@ -411,11 +483,12 @@ fun VideoCard(
     val meta = "${video.channelTitle} · ${timeAgo(Instant.ofEpochMilli(video.publishedAt))}"
     val clickable = Modifier.fillMaxWidth()
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-        .alpha(if (video.watched) 0.55f else 1f)
+        // Grigi i finiti e quelli tolti da New senza aprirli; quelli in corso restano accesi con la barra.
+        .alpha(if (video.watched && (video.finishedAt != null || video.openedAt == null)) 0.55f else 1f)
         .padding(padding)
     if (thumbWidth == null) {
         Column(clickable) {
-            Box {
+            Box(Modifier.clip(RoundedCornerShape(14.dp))) {
                 AsyncImage(
                     model = video.thumbnailUrl,
                     contentDescription = null,
@@ -423,10 +496,11 @@ fun VideoCard(
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
-                if (video.watched) ThumbBadge("WATCHED", Modifier.align(Alignment.TopStart).padding(8.dp), size = 10)
+                if (video.finishedAt != null) ThumbBadge("WATCHED", Modifier.align(Alignment.TopStart).padding(8.dp), size = 10)
                 if (video.durationSeconds > 0) {
                     ThumbBadge(formatDuration(video.durationSeconds), Modifier.align(Alignment.BottomEnd).padding(8.dp), size = 12)
                 }
+                ProgressStrip(video, Modifier.align(Alignment.BottomStart))
             }
             Spacer(Modifier.height(10.dp))
             Text(
@@ -434,6 +508,7 @@ fun VideoCard(
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Text(meta, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ResumeLine(video)
             if (video.watchLaterAt != null) {
                 Spacer(Modifier.height(6.dp))
                 OutlineTag("Watch later")
@@ -441,7 +516,7 @@ fun VideoCard(
         }
     } else {
         Row(clickable, verticalAlignment = Alignment.Top) {
-            Box {
+            Box(Modifier.clip(RoundedCornerShape(10.dp))) {
                 AsyncImage(
                     model = video.thumbnailUrl,
                     contentDescription = null,
@@ -449,10 +524,11 @@ fun VideoCard(
                     modifier = Modifier.width(thumbWidth).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
-                if (video.watched) ThumbBadge("WATCHED", Modifier.align(Alignment.TopStart).padding(5.dp), size = 10)
+                if (video.finishedAt != null) ThumbBadge("WATCHED", Modifier.align(Alignment.TopStart).padding(5.dp), size = 10)
                 if (video.durationSeconds > 0) {
                     ThumbBadge(formatDuration(video.durationSeconds), Modifier.align(Alignment.BottomEnd).padding(5.dp))
                 }
+                ProgressStrip(video, Modifier.align(Alignment.BottomStart))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -462,6 +538,7 @@ fun VideoCard(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(meta, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                ResumeLine(video)
                 if (video.watchLaterAt != null) {
                     Spacer(Modifier.height(6.dp))
                     OutlineTag("Watch later")
@@ -469,6 +546,24 @@ fun VideoCard(
             }
         }
     }
+}
+
+/** Barra arancione in fondo alla miniatura: quanto del video si è già visto. */
+@Composable
+private fun ProgressStrip(video: VideoEntity, modifier: Modifier) {
+    if (!video.inProgress || video.durationSeconds <= 0) return
+    val fraction = (video.positionSeconds.toFloat() / video.durationSeconds).coerceIn(0.02f, 1f)
+    Box(modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.35f))) {
+        Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(Yaru.Orange))
+    }
+}
+
+/** "RESUME AT 12:34" sotto i video iniziati. */
+@Composable
+private fun ResumeLine(video: VideoEntity) {
+    if (!video.inProgress) return
+    Spacer(Modifier.height(5.dp))
+    Eyebrow("Resume at ${formatDuration(video.positionSeconds)}", size = 10)
 }
 
 @Composable

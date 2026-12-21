@@ -41,7 +41,16 @@ data class VideoEntity(
     val watched: Boolean = false,
     /** Quando è stato messo in "Watch later"; null se non c'è. Esce dalla lista quando lo si apre. */
     val watchLaterAt: Long? = null,
-)
+    /** Ultima apertura dall'app (build 39): con finishedAt null il video sta in History. */
+    val openedAt: Long? = null,
+    /** Dove ci si è fermati nel player dell'app, in secondi. */
+    val positionSeconds: Long = 0,
+    /** Quando è stato finito (oltre il 90% o segnato a mano): il video sta in Watched. */
+    val finishedAt: Long? = null,
+) {
+    /** Iniziato e non finito, con un punto da cui riprendere. */
+    val inProgress get() = openedAt != null && finishedAt == null && positionSeconds > 0
+}
 
 /** Una generazione di suggerimenti: quando, con quale modello, quanto è costata e cosa ha risposto Claude. */
 @Entity(tableName = "suggestion_runs")
@@ -247,6 +256,37 @@ interface VideoDao {
     )
     fun latestInGroup(groupId: Long, limit: Int, hideWatched: Boolean): Flow<List<VideoEntity>>
 
+    /** History: video aperti e non finiti, dall'ultimo aperto. */
+    @Query("SELECT * FROM videos WHERE openedAt IS NOT NULL AND finishedAt IS NULL ORDER BY openedAt DESC")
+    fun history(): Flow<List<VideoEntity>>
+
+    /** Watched: video finiti, dall'ultimo finito. */
+    @Query("SELECT * FROM videos WHERE finishedAt IS NOT NULL ORDER BY finishedAt DESC LIMIT 300")
+    fun finished(): Flow<List<VideoEntity>>
+
+    /** Aperto adesso: esce da New ed entra in History. */
+    @Query("UPDATE videos SET watched = 1, openedAt = :at, watchLaterAt = NULL WHERE id = :id")
+    suspend fun setOpened(id: String, at: Long)
+
+    @Query("UPDATE videos SET positionSeconds = :seconds WHERE id = :id")
+    suspend fun setPosition(id: String, seconds: Long)
+
+    @Query("UPDATE videos SET watched = 1, finishedAt = :at, watchLaterAt = NULL WHERE id = :id")
+    suspend fun setFinished(id: String, at: Long)
+
+    /** "Mark as unwatched": torna nuovo, fuori da History e Watched. */
+    @Query("UPDATE videos SET watched = 0, openedAt = NULL, finishedAt = NULL, positionSeconds = 0 WHERE id = :id")
+    suspend fun reset(id: String)
+
+    @Query("UPDATE videos SET openedAt = NULL, positionSeconds = 0 WHERE id = :id")
+    suspend fun removeFromHistory(id: String)
+
+    @Query("UPDATE videos SET openedAt = NULL, positionSeconds = 0 WHERE openedAt IS NOT NULL AND finishedAt IS NULL")
+    suspend fun clearHistory()
+
+    @Query("SELECT * FROM videos WHERE id = :id")
+    suspend fun byId(id: String): VideoEntity?
+
     /** La lista "Watch later", dall'ultimo aggiunto. */
     @Query("SELECT * FROM videos WHERE watchLaterAt IS NOT NULL ORDER BY watchLaterAt DESC")
     fun watchLater(): Flow<List<VideoEntity>>
@@ -280,7 +320,7 @@ interface VideoDao {
         SuggestionCardEntity::class, DiscardedChannelEntity::class,
         ChannelGroupEntity::class, GroupMemberEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -371,11 +411,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Versione 8 (build 39): History, punto di ripresa e video finiti. */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE videos ADD COLUMN openedAt INTEGER")
+                db.execSQL("ALTER TABLE videos ADD COLUMN positionSeconds INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE videos ADD COLUMN finishedAt INTEGER")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build().also { instance = it }
         }
     }

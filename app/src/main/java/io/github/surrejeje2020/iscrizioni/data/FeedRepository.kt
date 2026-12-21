@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -77,6 +78,34 @@ class FeedRepository private constructor(context: Context) {
     suspend fun setWatched(videoId: String, watched: Boolean) = db.videos().setWatched(videoId, watched)
 
     val watchLater = db.videos().watchLater()
+
+    // History e Watched (build 39).
+    val history = db.videos().history()
+    val finished = db.videos().finished()
+    private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    suspend fun setOpened(videoId: String) = db.videos().setOpened(videoId, System.currentTimeMillis())
+    suspend fun setFinished(videoId: String) = db.videos().setFinished(videoId, System.currentTimeMillis())
+    suspend fun reset(videoId: String) = db.videos().reset(videoId)
+    suspend fun removeFromHistory(videoId: String) = db.videos().removeFromHistory(videoId)
+    suspend fun clearHistory() = db.videos().clearHistory()
+
+    /**
+     * Il player dell'app comunica dove si è arrivati. Si salva anche se l'Activity si chiude subito dopo.
+     * Oltre il 90% (o a fine video) il video conta come finito e passa in Watched.
+     */
+    fun savePosition(videoId: String, seconds: Long, duration: Long, ended: Boolean) {
+        background.launch {
+            val v = db.videos().byId(videoId) ?: return@launch
+            if (v.finishedAt != null) return@launch
+            if (ended || (duration > 0 && seconds >= duration * 9 / 10)) {
+                db.videos().setPosition(videoId, 0)
+                db.videos().setFinished(videoId, System.currentTimeMillis())
+            } else if (seconds > 0) {
+                db.videos().setPosition(videoId, seconds)
+            }
+        }
+    }
 
     // Gruppi di canali (build 33).
     val groups = db.groups().all()
