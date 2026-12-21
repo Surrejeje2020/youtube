@@ -143,6 +143,12 @@ object YouTubeApi {
         }
     }
 
+    /** La descrizione di un video, per i capitoli e il player (videos.list, 1 unità). */
+    suspend fun description(apiKey: String, videoId: String): String? {
+        val json = get("$BASE/videos?part=snippet&id=$videoId", apiKey)
+        return json.optJSONArray("items")?.optJSONObject(0)?.optJSONObject("snippet")?.optString("description")
+    }
+
     /** Un canale trovato, con i dati per la scheda di un suggerimento. */
     data class ChannelInfo(val id: String, val title: String, val avatarUrl: String?, val subscribers: Long?)
 

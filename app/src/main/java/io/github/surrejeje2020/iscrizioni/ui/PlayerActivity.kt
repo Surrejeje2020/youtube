@@ -26,6 +26,9 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.core.view.WindowCompat
 import io.github.surrejeje2020.iscrizioni.R
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
@@ -48,6 +51,11 @@ class PlayerActivity : Activity() {
     @Volatile private var lastPosition = 0L
     @Volatile private var lastDuration = 0L
     @Volatile private var ended = false
+    private val scope = kotlinx.coroutines.MainScope()
+    private lateinit var extras: LinearLayout
+    private var chapters: List<io.github.surrejeje2020.iscrizioni.data.Chapter> = emptyList()
+    private val chapterRows = mutableListOf<TextView>()
+    private var currentChapter = -1
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -231,9 +239,96 @@ class PlayerActivity : Activity() {
         }
         column.addView(header, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(webHolder, LinearLayout.LayoutParams(MATCH, MATCH))
-        column.addView(details, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Capitoli e descrizione arrivano dopo, sotto i pulsanti: la parte sotto il video scorre.
+        extras = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(32)) }
+        details.addView(extras, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val scroll = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(details, ViewGroup.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        column.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
         chrome += header
-        chrome += details
+        chrome += scroll
+        loadDescription()
+    }
+
+    private val accent get() = if (dark) 0xFFF37D4E.toInt() else 0xFFC7431A.toInt()
+
+    /** Scarica la descrizione (1 unità) e mostra capitoli e testo. Senza chiave o rete non mostra nulla. */
+    private fun loadDescription() {
+        scope.launch {
+            val key = io.github.surrejeje2020.iscrizioni.data.SecretStore(this@PlayerActivity)
+                .flow(io.github.surrejeje2020.iscrizioni.data.ApiKey.YouTube).first() ?: return@launch
+            val description = runCatching {
+                io.github.surrejeje2020.iscrizioni.data.YouTubeApi.description(key, videoId)
+            }.getOrNull()?.trim().orEmpty()
+            if (description.isEmpty() || isFinishing) return@launch
+            chapters = io.github.surrejeje2020.iscrizioni.data.Chapters.parse(description)
+            if (chapters.isNotEmpty()) showChapters()
+            showDescription(description)
+        }
+    }
+
+    private fun sectionTitle(label: String) = text(label, 12f, 700, muted, mono = true).apply {
+        letterSpacing = 0.12f
+        setPadding(0, dp(28), 0, dp(8))
+    }
+
+    private fun showChapters() {
+        extras.addView(sectionTitle("CHAPTERS · ${chapters.size}"))
+        chapters.forEach { ch ->
+            val row = text("", 15f, 500, fg).apply {
+                val time = formatDuration(ch.startSeconds)
+                setText(android.text.SpannableString("$time   ${ch.title}").apply {
+                    setSpan(android.text.style.ForegroundColorSpan(accent), 0, time.length, 0)
+                    setSpan(android.text.style.TypefaceSpan(resources.getFont(R.font.ubuntu_sans_mono)), 0, time.length, 0)
+                })
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setOnClickListener {
+                    web.evaluateJavascript("if (player && player.seekTo) { player.seekTo(${ch.startSeconds}, true); player.playVideo(); }", null)
+                }
+            }
+            chapterRows += row
+            extras.addView(row, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        highlightChapter(lastPosition)
+    }
+
+    /** Il capitolo in corso ha lo sfondo arancione tenue. */
+    private fun highlightChapter(seconds: Long) {
+        if (chapters.isEmpty()) return
+        val index = chapters.indexOfLast { it.startSeconds <= seconds }.coerceAtLeast(0)
+        if (index == currentChapter) return
+        currentChapter = index
+        chapterRows.forEachIndexed { i, row ->
+            row.background = if (i == index) GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat(); setColor(0x33E95420)
+            } else null
+        }
+    }
+
+    private fun showDescription(description: String) {
+        extras.addView(sectionTitle("DESCRIPTION"))
+        val body = text(description, 14f, 400, fg).apply {
+            setLineSpacing(0f, 1.3f)
+            maxLines = 4
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            autoLinkMask = android.text.util.Linkify.WEB_URLS
+            setLinkTextColor(accent)
+            setText(description)
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        }
+        extras.addView(body)
+        val toggle = text("Show more", 14f, 700, accent).apply { setPadding(0, dp(10), 0, dp(10)) }
+        toggle.setOnClickListener {
+            val open = body.maxLines == 4
+            body.maxLines = if (open) Int.MAX_VALUE else 4
+            body.ellipsize = if (open) null else android.text.TextUtils.TruncateAt.END
+            toggle.text = if (open) "Show less" else "Show more"
+        }
+        extras.addView(toggle)
+        // Se la descrizione è corta, "Show more" non serve.
+        if (description.lines().size <= 4 && description.length <= 240) toggle.visibility = View.GONE
     }
 
     /** Pulsante grande a pillola: pieno arancione oppure solo bordo. */
@@ -302,6 +397,7 @@ class PlayerActivity : Activity() {
             if (seconds.isNaN() || duration.isNaN() || seconds < 0 || duration < 0) return
             lastPosition = seconds.toLong()
             lastDuration = duration.toLong()
+            if (chapters.isNotEmpty()) runOnUiThread { highlightChapter(lastPosition) }
             if (hasEnded) ended = true
             if (hasEnded) saveProgress()
         }
@@ -329,6 +425,7 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         if (::videoId.isInitialized) saveProgress()
         if (::web.isInitialized) {
             web.loadUrl("about:blank")
