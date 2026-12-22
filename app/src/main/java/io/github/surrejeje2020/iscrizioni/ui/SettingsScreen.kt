@@ -1,5 +1,7 @@
 package io.github.surrejeje2020.iscrizioni.ui
 
+import androidx.compose.runtime.collectAsState
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -51,6 +53,9 @@ fun SettingsScreen() {
             Spacer(Modifier.height(32.dp))
             SectionTitle("Playback")
             PlayerSection()
+            Spacer(Modifier.height(32.dp))
+            SectionTitle("Hidden videos")
+            HiddenVideosSection()
             Spacer(Modifier.height(32.dp))
             SectionTitle("Diagnostics")
             DiagnosticsSection()
@@ -123,5 +128,22 @@ private fun UpdateSection() {
     status?.let {
         Spacer(Modifier.height(12.dp))
         Text(it)
+    }
+}
+
+/** Video tolti con "Not interested" (build 41): si possono rimettere tutti nelle liste. */
+@Composable
+private fun HiddenVideosSection(vm: FeedViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
+    val count by vm.repo.hiddenCount.collectAsState(initial = 0)
+    Text(
+        when (count) {
+            0 -> "No hidden videos. Long-press a video and choose \"Not interested\" to hide it everywhere."
+            1 -> "1 video hidden with \"Not interested\"."
+            else -> "$count videos hidden with \"Not interested\"."
+        },
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    if (count > 0) {
+        androidx.compose.material3.TextButton(onClick = vm::unhideAll) { Text("Restore all") }
     }
 }

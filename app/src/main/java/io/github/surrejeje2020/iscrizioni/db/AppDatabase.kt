@@ -47,10 +47,15 @@ data class VideoEntity(
     val positionSeconds: Long = 0,
     /** Quando è stato finito (oltre il 90% o segnato a mano): il video sta in Watched. */
     val finishedAt: Long? = null,
+    /** "Not interested" (build 41): il video sparisce da tutte le liste. */
+    val hiddenAt: Long? = null,
 ) {
     /** Iniziato e non finito, con un punto da cui riprendere. */
     val inProgress get() = openedAt != null && finishedAt == null && positionSeconds > 0
 }
+
+/** Numero di video di un canale (statistiche). */
+data class ChannelCount(val channelId: String, val count: Int)
 
 /** Una generazione di suggerimenti: quando, con quale modello, quanto è costata e cosa ha risposto Claude. */
 @Entity(tableName = "suggestion_runs")
@@ -195,7 +200,7 @@ data class ChannelWithStats(
 interface ChannelDao {
     @Query(
         """
-        SELECT c.*, (SELECT COUNT(*) FROM videos v WHERE v.channelId = c.id AND v.watched = 0) AS unwatched
+        SELECT c.*, (SELECT COUNT(*) FROM videos v WHERE v.channelId = c.id AND v.watched = 0 AND v.hiddenAt IS NULL) AS unwatched
         FROM channels c
         ORDER BY c.lastVideoAt IS NULL, c.lastVideoAt DESC, c.title COLLATE NOCASE
         """
@@ -226,23 +231,23 @@ interface ChannelDao {
 
 @Dao
 interface VideoDao {
-    @Query("SELECT * FROM videos ORDER BY publishedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM videos WHERE hiddenAt IS NULL ORDER BY publishedAt DESC LIMIT :limit")
     fun latest(limit: Int): Flow<List<VideoEntity>>
 
-    @Query("SELECT * FROM videos WHERE channelId = :channelId ORDER BY publishedAt DESC")
+    @Query("SELECT * FROM videos WHERE channelId = :channelId AND hiddenAt IS NULL ORDER BY publishedAt DESC")
     fun ofChannel(channelId: String): Flow<List<VideoEntity>>
 
-    @Query("SELECT * FROM videos WHERE watched = 0 ORDER BY publishedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM videos WHERE watched = 0 AND hiddenAt IS NULL ORDER BY publishedAt DESC LIMIT :limit")
     fun latestUnwatched(limit: Int): Flow<List<VideoEntity>>
 
     @Query("SELECT channelId, title FROM videos ORDER BY publishedAt DESC")
     suspend fun titlesNewestFirst(): List<ChannelTitle>
 
     /** Tutti i video non visti, dal più recente: la scheda Novità. */
-    @Query("SELECT * FROM videos WHERE watched = 0 ORDER BY publishedAt DESC")
+    @Query("SELECT * FROM videos WHERE watched = 0 AND hiddenAt IS NULL ORDER BY publishedAt DESC")
     fun unwatched(): Flow<List<VideoEntity>>
 
-    @Query("SELECT COUNT(*) FROM videos WHERE watched = 0")
+    @Query("SELECT COUNT(*) FROM videos WHERE watched = 0 AND hiddenAt IS NULL")
     fun unwatchedCount(): Flow<Int>
 
     /** Gli ultimi video dei canali di un gruppo (Home con un gruppo scelto). */
@@ -250,14 +255,14 @@ interface VideoDao {
         """
         SELECT * FROM videos
         WHERE channelId IN (SELECT channelId FROM channel_group_members WHERE groupId = :groupId)
-          AND (:hideWatched = 0 OR watched = 0)
+          AND (:hideWatched = 0 OR watched = 0) AND hiddenAt IS NULL
         ORDER BY publishedAt DESC LIMIT :limit
         """
     )
     fun latestInGroup(groupId: Long, limit: Int, hideWatched: Boolean): Flow<List<VideoEntity>>
 
     /** History: video aperti e non finiti, dall'ultimo aperto. */
-    @Query("SELECT * FROM videos WHERE openedAt IS NOT NULL AND finishedAt IS NULL ORDER BY openedAt DESC")
+    @Query("SELECT * FROM videos WHERE openedAt IS NOT NULL AND finishedAt IS NULL AND hiddenAt IS NULL ORDER BY openedAt DESC")
     fun history(): Flow<List<VideoEntity>>
 
     /** Watched: video finiti, dall'ultimo finito. */
@@ -284,11 +289,29 @@ interface VideoDao {
     @Query("UPDATE videos SET openedAt = NULL, positionSeconds = 0 WHERE openedAt IS NOT NULL AND finishedAt IS NULL")
     suspend fun clearHistory()
 
+    /** "Not interested": esce da New, Watch later e History; si può ripristinare da Settings. */
+    @Query("UPDATE videos SET hiddenAt = :at, watched = 1, watchLaterAt = NULL WHERE id = :id")
+    suspend fun hide(id: String, at: Long)
+
+    @Query("UPDATE videos SET hiddenAt = NULL WHERE hiddenAt IS NOT NULL")
+    suspend fun unhideAll()
+
+    @Query("SELECT COUNT(*) FROM videos WHERE hiddenAt IS NOT NULL")
+    fun hiddenCount(): Flow<Int>
+
+    /** Per le statistiche: tutto ciò che è stato aperto o finito. */
+    @Query("SELECT * FROM videos WHERE openedAt IS NOT NULL OR finishedAt IS NOT NULL")
+    suspend fun activity(): List<VideoEntity>
+
+    /** Per le statistiche: quanti video ha pubblicato ogni canale da una certa data. */
+    @Query("SELECT channelId, COUNT(*) AS count FROM videos WHERE publishedAt > :since GROUP BY channelId")
+    suspend fun publishedSince(since: Long): List<ChannelCount>
+
     @Query("SELECT * FROM videos WHERE id = :id")
     suspend fun byId(id: String): VideoEntity?
 
     /** La lista "Watch later", dall'ultimo aggiunto. */
-    @Query("SELECT * FROM videos WHERE watchLaterAt IS NOT NULL ORDER BY watchLaterAt DESC")
+    @Query("SELECT * FROM videos WHERE watchLaterAt IS NOT NULL AND hiddenAt IS NULL ORDER BY watchLaterAt DESC")
     fun watchLater(): Flow<List<VideoEntity>>
 
     @Query("UPDATE videos SET watchLaterAt = :at WHERE id = :id")
@@ -320,7 +343,7 @@ interface VideoDao {
         SuggestionCardEntity::class, DiscardedChannelEntity::class,
         ChannelGroupEntity::class, GroupMemberEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -420,11 +443,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Versione 9 (build 41): "Not interested". */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE videos ADD COLUMN hiddenAt INTEGER")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build().also { instance = it }
         }
     }

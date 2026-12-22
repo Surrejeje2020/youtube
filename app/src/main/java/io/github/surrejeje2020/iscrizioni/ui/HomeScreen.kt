@@ -107,6 +107,14 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.removeFromHistory(video.id) }
     }
 
+    fun hide(video: VideoEntity) {
+        viewModelScope.launch { repo.hide(video.id) }
+    }
+
+    fun unhideAll() {
+        viewModelScope.launch { repo.unhideAll() }
+    }
+
     fun clearHistory() {
         viewModelScope.launch { repo.clearHistory() }
     }
@@ -453,6 +461,14 @@ fun VideoCardWithMenu(
             DropdownMenuItem(
                 text = { Text(if (video.watchLaterAt == null) "Watch later" else "Remove from Watch later") },
                 onClick = { menu = false; vm.toggleWatchLater(video) },
+            )
+            DropdownMenuItem(
+                text = { Text("Not interested") },
+                onClick = {
+                    menu = false
+                    vm.hide(video)
+                    android.widget.Toast.makeText(context, "Hidden. Restore it from Settings > Hidden videos.", android.widget.Toast.LENGTH_SHORT).show()
+                },
             )
             DropdownMenuItem(
                 text = { Text("Listen in YouTube Music") },

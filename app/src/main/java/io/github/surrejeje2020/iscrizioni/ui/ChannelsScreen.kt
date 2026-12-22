@@ -91,9 +91,15 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
     var sort by rememberSaveable { mutableStateOf(ChannelSort.UltimoVideo) }
     var query by rememberSaveable { mutableStateOf("") }
     var openChannel by rememberSaveable { mutableStateOf<String?>(null) }
+    var showStats by rememberSaveable { mutableStateOf(false) }
     openChannel?.let { id ->
         BackHandler { openChannel = null }
         ChannelDetailScreen(id, vm, onBack = { openChannel = null })
+        return
+    }
+    if (showStats) {
+        BackHandler { showStats = false }
+        StatsScreen(vm.repo, onBack = { showStats = false }, onOpenChannel = { openChannel = it })
         return
     }
     var dormantOnly by rememberSaveable { mutableStateOf(false) }
@@ -128,6 +134,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                 if (query.isBlank() && !dormantOnly) "${it.size} subscriptions" else "$shown of ${it.size} subscriptions"
             },
         ) {
+            RoundIconButton(TabIcons.Stats, "Statistics") { showStats = true }
             RoundIconButton(TabIcons.Refresh, "Refresh subscriptions", enabled = !syncing, onClick = vm::refreshSubscriptions)
         }
         SyncBanner(status, onRetry = vm::refreshSubscriptions)

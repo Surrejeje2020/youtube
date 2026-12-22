@@ -90,6 +90,14 @@ class FeedRepository private constructor(context: Context) {
     suspend fun removeFromHistory(videoId: String) = db.videos().removeFromHistory(videoId)
     suspend fun clearHistory() = db.videos().clearHistory()
 
+    // "Not interested" e statistiche (build 41).
+    suspend fun hide(videoId: String) = db.videos().hide(videoId, System.currentTimeMillis())
+    suspend fun unhideAll() = db.videos().unhideAll()
+    val hiddenCount = db.videos().hiddenCount()
+    suspend fun activity() = db.videos().activity()
+    suspend fun publishedSince(since: Long) = db.videos().publishedSince(since)
+    suspend fun channelsNow() = db.channels().allNow()
+
     /**
      * Il player dell'app comunica dove si è arrivati. Si salva anche se l'Activity si chiude subito dopo.
      * Oltre il 90% (o a fine video) il video conta come finito e passa in Watched.
