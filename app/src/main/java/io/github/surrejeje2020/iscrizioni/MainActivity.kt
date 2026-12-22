@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         BackgroundSync.ensureScheduled(this)
+        io.github.surrejeje2020.iscrizioni.data.NewVideoNotifier.ensureScheduled(this)
         AutoSuggestions.ensureScheduled(this)
         readTab(intent)
         enableEdgeToEdge()

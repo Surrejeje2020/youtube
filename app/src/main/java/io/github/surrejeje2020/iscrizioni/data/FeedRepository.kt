@@ -90,6 +90,45 @@ class FeedRepository private constructor(context: Context) {
     suspend fun removeFromHistory(videoId: String) = db.videos().removeFromHistory(videoId)
     suspend fun clearHistory() = db.videos().clearHistory()
 
+    // Campanella e notifiche (build 42).
+    val bellCount = db.channels().bellCount()
+    suspend fun setBell(channelId: String, on: Boolean) =
+        db.channels().setBell(channelId, on, if (on) System.currentTimeMillis() else null)
+    suspend fun toNotify() = db.videos().toNotify()
+    suspend fun markNotified(ids: List<String>) = db.videos().markNotified(ids, System.currentTimeMillis())
+    suspend fun latestNow(): VideoEntity? = db.videos().latest(1).first().firstOrNull()
+
+    /** Per notifiche e ricevitori: lavora fuori dalla schermata, anche se questa si chiude. */
+    fun inBackground(block: suspend FeedRepository.() -> Unit) {
+        background.launch { block() }
+    }
+
+    /**
+     * Controllo rapido dei soli canali con la campanella (2 unità per canale più i dettagli dei video nuovi).
+     * Se è in corso l'aggiornamento completo non fa nulla: quello copre già tutti i canali.
+     */
+    suspend fun syncBellChannels() {
+        if (!mutex.tryLock()) return
+        try {
+            val key = SecretStore(ctx).flow(ApiKey.YouTube).first() ?: return
+            val bells = db.channels().bellChannels()
+            if (bells.isEmpty()) return
+            val refs = bells.flatMap { ch ->
+                runCatching { YouTubeApi.latestLongUploadsAndLives(key, ch.id, 5) }.getOrElse {
+                    ErrorLog.add("Bell check", it.message ?: it.javaClass.simpleName); emptyList()
+                }.also { r -> r.maxOfOrNull { it.publishedAt.toEpochMilli() }?.let { db.channels().bumpLastVideo(ch.id, it) } }
+            }
+            val ids = refs.map { it.id }.distinct()
+            val known = db.videos().existing(ids).toSet()
+            val details = ids.filter { it !in known }.chunked(50).flatMap { YouTubeApi.videos(key, it) }
+            db.videos().insertNew(details.map { it.toEntity() })
+        } catch (e: Exception) {
+            ErrorLog.add("Bell check", "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+        } finally {
+            mutex.unlock()
+        }
+    }
+
     // "Not interested" e statistiche (build 41).
     suspend fun hide(videoId: String) = db.videos().hide(videoId, System.currentTimeMillis())
     suspend fun unhideAll() = db.videos().unhideAll()

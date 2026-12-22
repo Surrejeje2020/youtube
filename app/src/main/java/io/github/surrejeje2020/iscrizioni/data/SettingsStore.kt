@@ -112,6 +112,23 @@ class SettingsStore(context: Context) {
         store.edit { it[suggestionsModelKey] = model.trim().ifEmpty { DEFAULT_SUGGESTIONS_MODEL } }
     }
 
+    // Notifiche dei nuovi video (build 42).
+    private val notifyKey = androidx.datastore.preferences.core.booleanPreferencesKey("notify_new_videos")
+    private val bellCheckKey = intPreferencesKey("bell_check_minutes")
+    private val quietKey = androidx.datastore.preferences.core.booleanPreferencesKey("quiet_hours")
+
+    /** Notifiche dei nuovi video dei canali con la campanella. */
+    val notifyNewVideos: Flow<Boolean> = store.data.map { it[notifyKey] ?: true }
+    suspend fun setNotifyNewVideos(on: Boolean) { store.edit { it[notifyKey] = on } }
+
+    /** Ogni quanti minuti controllare solo i canali con la campanella (0 = solo col giro completo). */
+    val bellCheckMinutes: Flow<Int> = store.data.map { it[bellCheckKey] ?: 30 }
+    suspend fun setBellCheckMinutes(minutes: Int) { store.edit { it[bellCheckKey] = minutes } }
+
+    /** Ore di silenzio 23–7: le notifiche aspettano il mattino. */
+    val quietHours: Flow<Boolean> = store.data.map { it[quietKey] ?: true }
+    suspend fun setQuietHours(on: Boolean) { store.edit { it[quietKey] = on } }
+
     private val autoSuggestionsKey = androidx.datastore.preferences.core.booleanPreferencesKey("auto_suggestions")
 
     /** Fase 12: generare i suggerimenti da soli una volta al mese. */

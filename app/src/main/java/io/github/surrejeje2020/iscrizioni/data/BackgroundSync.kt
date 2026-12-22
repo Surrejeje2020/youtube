@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
-/** Aggiornamento automatico con WorkManager: solo con rete e batteria non scarica, senza notifiche. */
+/** Aggiornamento automatico con WorkManager: solo con rete e batteria non scarica; poi le notifiche dei canali con la campanella. */
 object BackgroundSync {
     private const val WORK_NAME = "sync-periodico"
 
@@ -51,6 +51,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         ErrorLog.init(applicationContext)
         val repo = FeedRepository.get(applicationContext)
         repo.sync(source = "Automatic refresh")
+        NewVideoNotifier.notifyPending(applicationContext)
         val error = (repo.status.value as? SyncStatus.Failed)?.message
         SettingsStore(applicationContext).setLastBackgroundRun(System.currentTimeMillis(), error)
         // Niente nuovi tentativi ravvicinati: ci riprova al prossimo giro (risparmia quota e batteria).

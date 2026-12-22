@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Solo per la notifica "Nuovi suggerimenti pronti" (Fase 12). -->
+    <!-- Notifiche: suggerimenti pronti (Fase 12) e nuovi video dei canali con la campanella (build 42). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Per installare gli aggiornamenti scaricati da GitHub Releases. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -49,5 +49,17 @@
         <receiver
             android:name=".update.InstallResultReceiver"
             android:exported="false" />
+
+        <!-- Notifiche dei nuovi video (build 42): pulsanti "Watch later" e "YouTube Music". -->
+        <receiver
+            android:name=".data.WatchLaterReceiver"
+            android:exported="false" />
+        <activity
+            android:name=".data.OpenInMusicActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

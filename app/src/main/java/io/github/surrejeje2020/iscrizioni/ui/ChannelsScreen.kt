@@ -103,11 +103,14 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
         return
     }
     var dormantOnly by rememberSaveable { mutableStateOf(false) }
+    var bellOnly by rememberSaveable { mutableStateOf(false) }
     val now = remember(all) { System.currentTimeMillis() }
     val dormantCount = remember(all) { all?.count { it.isDormant(now) } ?: 0 }
-    val channels = remember(all, sort, query, dormantOnly) {
+    val bellCount = remember(all) { all?.count { it.channel.bell } ?: 0 }
+    val channels = remember(all, sort, query, dormantOnly, bellOnly) {
         all?.filter { query.isBlank() || it.channel.title.contains(query.trim(), ignoreCase = true) }
             ?.filter { !dormantOnly || it.isDormant(now) }
+            ?.filter { !bellOnly || it.channel.bell }
             ?.sortedBy(sort)
     }
     val status by vm.repo.status.collectAsState()
@@ -131,7 +134,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
             "Channels",
             eyebrow = all?.let {
                 val shown = channels?.size ?: 0
-                if (query.isBlank() && !dormantOnly) "${it.size} subscriptions" else "$shown of ${it.size} subscriptions"
+                if (query.isBlank() && !dormantOnly && !bellOnly) "${it.size} subscriptions" else "$shown of ${it.size} subscriptions"
             },
         ) {
             RoundIconButton(TabIcons.Stats, "Statistics") { showStats = true }
@@ -167,6 +170,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ChannelSort.entries.take(1).forEach { s -> Pill(s.label, selected = sort == s) { sort = s } }
+            Pill("Bell · $bellCount", selected = bellOnly, leading = TabIcons.Bell) { bellOnly = !bellOnly }
             Pill("Dormant · $dormantCount", selected = dormantOnly, leading = TabIcons.Moon) { dormantOnly = !dormantOnly }
             ChannelSort.entries.drop(1).forEach { s -> Pill(s.label, selected = sort == s) { sort = s } }
         }
@@ -187,6 +191,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     if (query.isNotBlank()) "No channel contains \"${query.trim()}\"."
+                    else if (bellOnly) "No channels with the bell on. Long-press a channel and choose \"Turn on notifications\"."
                     else if (dormantOnly) "No dormant channels: all of them posted in the last 6 months."
                     else "No subscriptions saved. If you haven't yet, in Settings save your YouTube " +
                         "key and your channel, then tap Refresh up here.",
@@ -202,6 +207,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                         groupNames = groupNames[item.channel.id].orEmpty(),
                         onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                         onGroups = { groupsFor = item },
+                        onBell = { vm.setBell(context, item.channel.id, item.channel.title, !item.channel.bell) },
                         onUnsubscribe = { if (unsubscribing == null) askUnsubscribe = item },
                     )
                 }
@@ -243,6 +249,7 @@ private fun ChannelRow(
     onClick: () -> Unit,
     onLongPress: () -> Unit,
     onGroups: () -> Unit,
+    onBell: () -> Unit,
     onUnsubscribe: () -> Unit,
 ) {
     val ch = item.channel
@@ -250,6 +257,10 @@ private fun ChannelRow(
     Box {
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Groups…") }, onClick = { menu = false; onGroups() })
+            DropdownMenuItem(
+                text = { Text(if (ch.bell) "Turn off notifications" else "Turn on notifications") },
+                onClick = { menu = false; onBell() },
+            )
             DropdownMenuItem(
                 text = { Text("Unsubscribe", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold) },
                 onClick = { menu = false; onUnsubscribe() },
@@ -266,7 +277,16 @@ private fun ChannelRow(
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (ch.bell) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(TabIcons.BellOn, contentDescription = "Notifications on", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(15.dp))
+                    }
+                }
                 Text(
                     (ch.lastVideoAt?.let { "Latest video ${timeAgo(Instant.ofEpochMilli(it))}" } ?: "No long videos found") +
                         (if (groupNames.isEmpty()) "" else " · " + groupNames.joinToString(", ")),

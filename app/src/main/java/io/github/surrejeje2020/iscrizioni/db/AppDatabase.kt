@@ -25,6 +25,10 @@ data class ChannelEntity(
     val title: String,
     val avatarUrl: String?,
     val lastVideoAt: Long? = null,
+    /** Campanella (build 42): notifica i nuovi video di questo canale. */
+    val bell: Boolean = false,
+    /** Da quando la campanella è accesa: si notificano solo i video usciti dopo. */
+    val bellSince: Long? = null,
 )
 
 /** Un video lungo di un canale seguito. */
@@ -49,6 +53,8 @@ data class VideoEntity(
     val finishedAt: Long? = null,
     /** "Not interested" (build 41): il video sparisce da tutte le liste. */
     val hiddenAt: Long? = null,
+    /** Quando è stata mostrata la notifica di questo video (build 42). */
+    val notifiedAt: Long? = null,
 ) {
     /** Iniziato e non finito, con un punto da cui riprendere. */
     val inProgress get() = openedAt != null && finishedAt == null && positionSeconds > 0
@@ -225,6 +231,15 @@ interface ChannelDao {
     @Query("DELETE FROM channels WHERE id = :id")
     suspend fun delete(id: String)
 
+    @Query("UPDATE channels SET bell = :on, bellSince = :since WHERE id = :id")
+    suspend fun setBell(id: String, on: Boolean, since: Long?)
+
+    @Query("SELECT * FROM channels WHERE bell = 1")
+    suspend fun bellChannels(): List<ChannelEntity>
+
+    @Query("SELECT COUNT(*) FROM channels WHERE bell = 1")
+    fun bellCount(): Flow<Int>
+
     @Query("UPDATE channels SET lastVideoAt = :at WHERE id = :id AND (lastVideoAt IS NULL OR lastVideoAt < :at)")
     suspend fun bumpLastVideo(id: String, at: Long)
 }
@@ -307,6 +322,20 @@ interface VideoDao {
     @Query("SELECT channelId, COUNT(*) AS count FROM videos WHERE publishedAt > :since GROUP BY channelId")
     suspend fun publishedSince(since: Long): List<ChannelCount>
 
+    /** Nuovi video dei canali con la campanella, non ancora notificati né visti. */
+    @Query(
+        """
+        SELECT v.* FROM videos v JOIN channels c ON c.id = v.channelId
+        WHERE c.bell = 1 AND v.notifiedAt IS NULL AND v.watched = 0 AND v.hiddenAt IS NULL
+          AND v.publishedAt > IFNULL(c.bellSince, 0)
+        ORDER BY v.publishedAt DESC LIMIT 20
+        """
+    )
+    suspend fun toNotify(): List<VideoEntity>
+
+    @Query("UPDATE videos SET notifiedAt = :at WHERE id IN (:ids)")
+    suspend fun markNotified(ids: List<String>, at: Long)
+
     @Query("SELECT * FROM videos WHERE id = :id")
     suspend fun byId(id: String): VideoEntity?
 
@@ -343,7 +372,7 @@ interface VideoDao {
         SuggestionCardEntity::class, DiscardedChannelEntity::class,
         ChannelGroupEntity::class, GroupMemberEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -367,7 +396,10 @@ abstract class AppDatabase : RoomDatabase() {
     /** Sostituisce l'elenco delle iscrizioni, mantenendo le date note e togliendo i canali non più seguiti. */
     suspend fun replaceSubscriptions(subs: List<ChannelEntity>) = withTransaction {
         val known = channels().allNow().associateBy { it.id }
-        channels().upsert(subs.map { it.copy(lastVideoAt = known[it.id]?.lastVideoAt) })
+        // Ultimo video e campanella restano quelli salvati: l'elenco di YouTube non li conosce.
+        channels().upsert(subs.map { s ->
+            known[s.id]?.let { k -> s.copy(lastVideoAt = k.lastVideoAt, bell = k.bell, bellSince = k.bellSince) } ?: s
+        })
         val ids = subs.map { it.id }
         channels().deleteOthers(ids)
         videos().deleteOtherChannels(ids)
@@ -450,11 +482,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Versione 10 (build 42): campanella sui canali e video già notificati. */
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE channels ADD COLUMN bell INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE channels ADD COLUMN bellSince INTEGER")
+                db.execSQL("ALTER TABLE videos ADD COLUMN notifiedAt INTEGER")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .build().also { instance = it }
         }
     }

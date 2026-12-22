@@ -70,4 +70,6 @@ object TabIcons {
     val Search = icon("search", listOf(circle(11f, 11f, 6.5f), "m16 16 4.5 4.5"))
     val Close = icon("close", listOf("M6 6l12 12M18 6 6 18"))
     val Stats = icon("stats", listOf("M4 20h16", "M7 16v-4", "M12 16V6", "M17 16v-7"))
+    val Bell = icon("bell", listOf("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z", "M10 20.5a2 2 0 0 0 4 0"))
+    val BellOn = icon("bell-on", listOf("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z", "M10 20.5a2 2 0 0 0 4 0"), listOf("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"))
 }

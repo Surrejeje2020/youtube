@@ -107,6 +107,18 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.removeFromHistory(video.id) }
     }
 
+    /** Campanella di un canale; quando si accende avvisa se le notifiche non sono permesse. */
+    fun setBell(context: Context, channelId: String, title: String, on: Boolean) {
+        viewModelScope.launch { repo.setBell(channelId, on) }
+        val msg = when {
+            !on -> "Notifications off for $title."
+            !io.github.surrejeje2020.iscrizioni.data.NewVideoNotifier.allowed(context) ->
+                "Bell on for $title, but notifications are blocked: allow them in the phone's settings for RossTube."
+            else -> "You'll be notified of new videos from $title."
+        }
+        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+    }
+
     fun hide(video: VideoEntity) {
         viewModelScope.launch { repo.hide(video.id) }
     }

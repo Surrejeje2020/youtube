@@ -63,6 +63,10 @@ class PlayerActivity : Activity() {
         videoId = intent.getStringExtra(EXTRA_VIDEO_ID)?.takeIf { ID_PATTERN.matches(it) } ?: return finish()
         // Si riparte qualche secondo prima di dove ci si era fermati.
         resumeAt = intent.getLongExtra(EXTRA_RESUME, 0L).let { if (it > 10) it - 5 else 0L }
+        // Aperto da una notifica: entra in History come se l'avessi toccato nell'app.
+        if (intent.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false)) {
+            io.github.surrejeje2020.iscrizioni.data.FeedRepository.get(this).inBackground { setOpened(videoId) }
+        }
         // Finché il player è aperto lo schermo non si spegne da solo.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -490,18 +494,24 @@ class PlayerActivity : Activity() {
         private const val EXTRA_PUBLISHED = "published"
         private const val EXTRA_RESUME = "resume"
 
+        private const val EXTRA_FROM_NOTIFICATION = "from_notification"
+
+        fun intent(
+            context: Context, videoId: String, title: String? = null, channel: String? = null, publishedAt: Long = 0L,
+            resumeAt: Long = 0L, fromNotification: Boolean = false,
+        ): Intent = Intent(context, PlayerActivity::class.java)
+            .putExtra(EXTRA_VIDEO_ID, videoId)
+            .putExtra(EXTRA_TITLE, title)
+            .putExtra(EXTRA_CHANNEL, channel)
+            .putExtra(EXTRA_PUBLISHED, publishedAt)
+            .putExtra(EXTRA_RESUME, resumeAt)
+            .putExtra(EXTRA_FROM_NOTIFICATION, fromNotification)
+
         fun start(
             context: Context, videoId: String, title: String? = null, channel: String? = null, publishedAt: Long = 0L,
             resumeAt: Long = 0L,
         ) {
-            context.startActivity(
-                Intent(context, PlayerActivity::class.java)
-                    .putExtra(EXTRA_VIDEO_ID, videoId)
-                    .putExtra(EXTRA_TITLE, title)
-                    .putExtra(EXTRA_CHANNEL, channel)
-                    .putExtra(EXTRA_PUBLISHED, publishedAt)
-                    .putExtra(EXTRA_RESUME, resumeAt),
-            )
+            context.startActivity(intent(context, videoId, title, channel, publishedAt, resumeAt))
         }
     }
 }
