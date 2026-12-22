@@ -13,6 +13,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # "shell: bash" esplicito attiva pipefail: se gradle fallisce, il "| tee" non nasconde più l'errore.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
