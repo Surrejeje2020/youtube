@@ -26,6 +26,9 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.core.view.WindowCompat
 import io.github.surrejeje2020.iscrizioni.R
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
@@ -43,11 +46,27 @@ class PlayerActivity : Activity() {
     private val dark get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private var nightOverlay: View? = null
     private lateinit var videoId: String
+    private var resumeAt = 0L
+    // Ultima posizione comunicata dal player (secondi), salvata in History.
+    @Volatile private var lastPosition = 0L
+    @Volatile private var lastDuration = 0L
+    @Volatile private var ended = false
+    private val scope = kotlinx.coroutines.MainScope()
+    private lateinit var extras: LinearLayout
+    private var chapters: List<io.github.surrejeje2020.iscrizioni.data.Chapter> = emptyList()
+    private val chapterRows = mutableListOf<TextView>()
+    private var currentChapter = -1
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         videoId = intent.getStringExtra(EXTRA_VIDEO_ID)?.takeIf { ID_PATTERN.matches(it) } ?: return finish()
+        // Si riparte qualche secondo prima di dove ci si era fermati.
+        resumeAt = intent.getLongExtra(EXTRA_RESUME, 0L).let { if (it > 10) it - 5 else 0L }
+        // Aperto da una notifica: entra in History come se l'avessi toccato nell'app.
+        if (intent.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false)) {
+            io.github.surrejeje2020.iscrizioni.data.FeedRepository.get(this).inBackground { setOpened(videoId) }
+        }
         // Finché il player è aperto lo schermo non si spegne da solo.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -77,6 +96,8 @@ class PlayerActivity : Activity() {
                     return false
                 }
             }
+            // Il player comunica ogni pochi secondi a che punto è (solo numeri: posizione, durata, finito).
+            addJavascriptInterface(ProgressBridge(), "RossTube")
             webChromeClient = object : WebChromeClient() {
                 // Il tasto "schermo intero" del player.
                 override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -180,6 +201,17 @@ class PlayerActivity : Activity() {
                     LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) },
                 )
             }
+            if (resumeAt > 0) {
+                addView(
+                    text("Resumed at ${formatDuration(resumeAt)} · Start over", 14f, 700, if (dark) 0xFFF37D4E.toInt() else 0xFFC7431A.toInt()).apply {
+                        setPadding(0, dp(10), 0, dp(4))
+                        setOnClickListener {
+                            web.evaluateJavascript("if (player && player.seekTo) player.seekTo(0, true);", null)
+                            visibility = View.GONE
+                        }
+                    },
+                )
+            }
             addView(
                 bigPill("Listen in YouTube Music", R.drawable.ic_player_music, filled = true) {
                     openInYouTubeMusic(this@PlayerActivity, videoId); finish()
@@ -211,9 +243,96 @@ class PlayerActivity : Activity() {
         }
         column.addView(header, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(webHolder, LinearLayout.LayoutParams(MATCH, MATCH))
-        column.addView(details, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Capitoli e descrizione arrivano dopo, sotto i pulsanti: la parte sotto il video scorre.
+        extras = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(32)) }
+        details.addView(extras, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val scroll = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(details, ViewGroup.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        column.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
         chrome += header
-        chrome += details
+        chrome += scroll
+        loadDescription()
+    }
+
+    private val accent get() = if (dark) 0xFFF37D4E.toInt() else 0xFFC7431A.toInt()
+
+    /** Scarica la descrizione (1 unità) e mostra capitoli e testo. Senza chiave o rete non mostra nulla. */
+    private fun loadDescription() {
+        scope.launch {
+            val key = io.github.surrejeje2020.iscrizioni.data.SecretStore(this@PlayerActivity)
+                .flow(io.github.surrejeje2020.iscrizioni.data.ApiKey.YouTube).first() ?: return@launch
+            val description = runCatching {
+                io.github.surrejeje2020.iscrizioni.data.YouTubeApi.description(key, videoId)
+            }.getOrNull()?.trim().orEmpty()
+            if (description.isEmpty() || isFinishing) return@launch
+            chapters = io.github.surrejeje2020.iscrizioni.data.Chapters.parse(description)
+            if (chapters.isNotEmpty()) showChapters()
+            showDescription(description)
+        }
+    }
+
+    private fun sectionTitle(label: String) = text(label, 12f, 700, muted, mono = true).apply {
+        letterSpacing = 0.12f
+        setPadding(0, dp(28), 0, dp(8))
+    }
+
+    private fun showChapters() {
+        extras.addView(sectionTitle("CHAPTERS · ${chapters.size}"))
+        chapters.forEach { ch ->
+            val row = text("", 15f, 500, fg).apply {
+                val time = formatDuration(ch.startSeconds)
+                setText(android.text.SpannableString("$time   ${ch.title}").apply {
+                    setSpan(android.text.style.ForegroundColorSpan(accent), 0, time.length, 0)
+                    setSpan(android.text.style.TypefaceSpan(resources.getFont(R.font.ubuntu_sans_mono)), 0, time.length, 0)
+                })
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setOnClickListener {
+                    web.evaluateJavascript("if (player && player.seekTo) { player.seekTo(${ch.startSeconds}, true); player.playVideo(); }", null)
+                }
+            }
+            chapterRows += row
+            extras.addView(row, LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        highlightChapter(lastPosition)
+    }
+
+    /** Il capitolo in corso ha lo sfondo arancione tenue. */
+    private fun highlightChapter(seconds: Long) {
+        if (chapters.isEmpty()) return
+        val index = chapters.indexOfLast { it.startSeconds <= seconds }.coerceAtLeast(0)
+        if (index == currentChapter) return
+        currentChapter = index
+        chapterRows.forEachIndexed { i, row ->
+            row.background = if (i == index) GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat(); setColor(0x33E95420)
+            } else null
+        }
+    }
+
+    private fun showDescription(description: String) {
+        extras.addView(sectionTitle("DESCRIPTION"))
+        val body = text(description, 14f, 400, fg).apply {
+            setLineSpacing(0f, 1.3f)
+            maxLines = 4
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            autoLinkMask = android.text.util.Linkify.WEB_URLS
+            setLinkTextColor(accent)
+            setText(description)
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        }
+        extras.addView(body)
+        val toggle = text("Show more", 14f, 700, accent).apply { setPadding(0, dp(10), 0, dp(10)) }
+        toggle.setOnClickListener {
+            val open = body.maxLines == 4
+            body.maxLines = if (open) Int.MAX_VALUE else 4
+            body.ellipsize = if (open) null else android.text.TextUtils.TruncateAt.END
+            toggle.text = if (open) "Show less" else "Show more"
+        }
+        extras.addView(toggle)
+        // Se la descrizione è corta, "Show more" non serve.
+        if (description.lines().size <= 4 && description.length <= 240) toggle.visibility = View.GONE
     }
 
     /** Pulsante grande a pillola: pieno arancione oppure solo bordo. */
@@ -275,8 +394,32 @@ class PlayerActivity : Activity() {
         }
     }
 
+    /** Riceve la posizione dal player; il salvataggio vero avviene nel repository, fuori dall'Activity. */
+    private inner class ProgressBridge {
+        @android.webkit.JavascriptInterface
+        fun progress(seconds: Double, duration: Double, hasEnded: Boolean) {
+            if (seconds.isNaN() || duration.isNaN() || seconds < 0 || duration < 0) return
+            lastPosition = seconds.toLong()
+            lastDuration = duration.toLong()
+            if (chapters.isNotEmpty()) runOnUiThread { highlightChapter(lastPosition) }
+            if (hasEnded) ended = true
+            if (hasEnded) saveProgress()
+        }
+
+        @android.webkit.JavascriptInterface
+        fun save() = saveProgress()
+    }
+
+    private fun saveProgress() {
+        if (lastPosition > 0 || ended) {
+            io.github.surrejeje2020.iscrizioni.data.FeedRepository.get(this)
+                .savePosition(videoId, lastPosition, lastDuration, ended)
+        }
+    }
+
     override fun onPause() {
         super.onPause()
+        saveProgress()
         web.onPause()
     }
 
@@ -286,6 +429,8 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
+        if (::videoId.isInitialized) saveProgress()
         if (::web.isInitialized) {
             web.loadUrl("about:blank")
             web.destroy()
@@ -314,12 +459,25 @@ class PlayerActivity : Activity() {
           var tag = document.createElement('script');
           tag.src = 'https://www.youtube.com/iframe_api';
           document.head.appendChild(tag);
+          var player;
+          function report(endedNow) {
+            if (!player || !player.getCurrentTime || !window.RossTube) return;
+            RossTube.progress(player.getCurrentTime() || 0, player.getDuration() || 0, !!endedNow);
+          }
           function onYouTubeIframeAPIReady() {
-            new YT.Player('player', {
+            player = new YT.Player('player', {
               width: '100%', height: '100%', videoId: '$videoId',
-              playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: '$ORIGIN' },
-              events: { onReady: function (e) { e.target.playVideo(); } }
+              playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: $resumeAt, origin: '$ORIGIN' },
+              events: {
+                onReady: function (e) { e.target.playVideo(); },
+                onStateChange: function (e) {
+                  if (e.data === 0) report(true);
+                  else if (e.data === 2) { report(false); RossTube.save(); }
+                }
+              }
             });
+            setInterval(function () { report(false); }, 3000);
+            setInterval(function () { if (window.RossTube) RossTube.save(); }, 15000);
           }
         </script>
         </body></html>
@@ -334,15 +492,26 @@ class PlayerActivity : Activity() {
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_CHANNEL = "channel"
         private const val EXTRA_PUBLISHED = "published"
+        private const val EXTRA_RESUME = "resume"
 
-        fun start(context: Context, videoId: String, title: String? = null, channel: String? = null, publishedAt: Long = 0L) {
-            context.startActivity(
-                Intent(context, PlayerActivity::class.java)
-                    .putExtra(EXTRA_VIDEO_ID, videoId)
-                    .putExtra(EXTRA_TITLE, title)
-                    .putExtra(EXTRA_CHANNEL, channel)
-                    .putExtra(EXTRA_PUBLISHED, publishedAt),
-            )
+        private const val EXTRA_FROM_NOTIFICATION = "from_notification"
+
+        fun intent(
+            context: Context, videoId: String, title: String? = null, channel: String? = null, publishedAt: Long = 0L,
+            resumeAt: Long = 0L, fromNotification: Boolean = false,
+        ): Intent = Intent(context, PlayerActivity::class.java)
+            .putExtra(EXTRA_VIDEO_ID, videoId)
+            .putExtra(EXTRA_TITLE, title)
+            .putExtra(EXTRA_CHANNEL, channel)
+            .putExtra(EXTRA_PUBLISHED, publishedAt)
+            .putExtra(EXTRA_RESUME, resumeAt)
+            .putExtra(EXTRA_FROM_NOTIFICATION, fromNotification)
+
+        fun start(
+            context: Context, videoId: String, title: String? = null, channel: String? = null, publishedAt: Long = 0L,
+            resumeAt: Long = 0L,
+        ) {
+            context.startActivity(intent(context, videoId, title, channel, publishedAt, resumeAt))
         }
     }
 }

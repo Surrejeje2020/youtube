@@ -84,6 +84,14 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
             if (loading || unsubscribing) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             } else {
+                val bell = channel?.bell == true
+                IconButton(onClick = { channel?.let { vm.setBell(context, it.id, it.title, !bell) } }) {
+                    Icon(
+                        if (bell) TabIcons.BellOn else TabIcons.Bell,
+                        contentDescription = if (bell) "Turn off notifications" else "Turn on notifications",
+                        tint = if (bell) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
                 IconButton(onClick = { confirmUnsubscribe = true }) {
                     Icon(Icons.Outlined.PersonRemove, contentDescription = "Unsubscribe")
                 }
