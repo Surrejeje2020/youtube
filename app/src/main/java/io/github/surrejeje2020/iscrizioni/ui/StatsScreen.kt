@@ -98,9 +98,12 @@ private val weekLabel = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
 /** Statistiche: tempo guardato per settimana, canali più guardati e canali che non apri mai. */
 @Composable
-fun StatsScreen(repo: FeedRepository, onBack: () -> Unit, onOpenChannel: (String) -> Unit) {
+fun StatsScreen(
+    repo: FeedRepository, onBack: () -> Unit, onOpenChannel: (String) -> Unit,
+    scroll: androidx.compose.foundation.ScrollState = rememberScrollState(),
+) {
     val stats by produceState<Stats?>(null) { value = computeStats(repo) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 20.dp),
             verticalAlignment = Alignment.CenterVertically,

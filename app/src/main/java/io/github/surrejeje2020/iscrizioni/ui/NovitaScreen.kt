@@ -80,6 +80,7 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
     }
     // Se il canale scelto non ha più video da vedere, il filtro si toglie da solo.
     val activeFilter = channelFilter?.takeIf { f -> channelsWithNew.any { it.first == f } }
+    val listState = androidx.compose.runtime.saveable.rememberSaveable(groupPick, activeFilter, saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }
     val videos = remember(allVideos, activeFilter) {
         allVideos?.let { all -> if (activeFilter == null) all else all.filter { it.channelId == activeFilter } }
     }
@@ -117,7 +118,7 @@ fun NovitaScreen(vm: FeedViewModel = viewModel()) {
                 }
                 else -> {
                     val byDay = remember(list) { list.groupBy { Instant.ofEpochMilli(it.publishedAt).atZone(zone).toLocalDate() } }
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.fillMaxSize(), state = listState) {
                         byDay.forEach { (day, dayVideos) ->
                             item(key = "day-$day", contentType = "day") { DayHeader(day, dayVideos.size) }
                             items(dayVideos, key = { it.id }, contentType = { "video" }) { video ->

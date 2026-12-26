@@ -47,6 +47,7 @@ import coil3.compose.AsyncImage
 fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val channel by remember(channelId) { vm.repo.channel(channelId) }.collectAsState(initial = null)
+    val listState = androidx.compose.runtime.saveable.rememberSaveable(channelId, saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }
     val videos by remember(channelId) { vm.repo.videosOfChannel(channelId) }.collectAsState(initial = null)
     var loading by remember(channelId) { mutableStateOf(true) }
     var errorMsg by remember(channelId) { mutableStateOf<String?>(null) }
@@ -112,7 +113,7 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text("This channel has no long videos.", textAlign = TextAlign.Center)
             }
-            else -> LazyColumn(Modifier.fillMaxSize()) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 items(list, key = { it.id }, contentType = { "video" }) { video ->
                     VideoCardWithMenu(video, vm, onClick = { vm.open(context, video) }, thumbWidth = 150.dp)
                 }
