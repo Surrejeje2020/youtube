@@ -92,7 +92,10 @@ fun AppRoot(requestedTab: Tab? = null, onTabConsumed: () -> Unit = {}, vm: FeedV
             }
         },
     ) { padding ->
+        // Ogni scheda tiene il suo stato (posizione nelle liste, filtri) anche quando si passa a un'altra.
+        val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         Box(Modifier.fillMaxSize().padding(padding)) {
+            tabStates.SaveableStateProvider(tab.name) {
             when (tab) {
                 Tab.Impostazioni -> SettingsScreen()
                 Tab.Canali -> ChannelsScreen()
@@ -100,6 +103,7 @@ fun AppRoot(requestedTab: Tab? = null, onTabConsumed: () -> Unit = {}, vm: FeedV
                 Tab.Novita -> NovitaScreen()
                 Tab.Suggerimenti -> SuggestionsScreen()
                 else -> ComingSoon(tab)
+            }
             }
         }
     }

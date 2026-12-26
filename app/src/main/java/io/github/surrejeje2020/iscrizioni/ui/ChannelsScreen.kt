@@ -92,6 +92,11 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
     var query by rememberSaveable { mutableStateOf("") }
     var openChannel by rememberSaveable { mutableStateOf<String?>(null) }
     var showStats by rememberSaveable { mutableStateOf(false) }
+    // Prima dei "return": restano in memoria mentre è aperto un canale o le statistiche.
+    var dormantOnly by rememberSaveable { mutableStateOf(false) }
+    var bellOnly by rememberSaveable { mutableStateOf(false) }
+    val listState = androidx.compose.runtime.saveable.rememberSaveable(sort, query, dormantOnly, bellOnly, saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }
+    val statsScroll = androidx.compose.foundation.rememberScrollState()
     openChannel?.let { id ->
         BackHandler { openChannel = null }
         ChannelDetailScreen(id, vm, onBack = { openChannel = null })
@@ -99,11 +104,9 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
     }
     if (showStats) {
         BackHandler { showStats = false }
-        StatsScreen(vm.repo, onBack = { showStats = false }, onOpenChannel = { openChannel = it })
+        StatsScreen(vm.repo, onBack = { showStats = false }, onOpenChannel = { openChannel = it }, scroll = statsScroll)
         return
     }
-    var dormantOnly by rememberSaveable { mutableStateOf(false) }
-    var bellOnly by rememberSaveable { mutableStateOf(false) }
     val now = remember(all) { System.currentTimeMillis() }
     val dormantCount = remember(all) { all?.count { it.isDormant(now) } ?: 0 }
     val bellCount = remember(all) { all?.count { it.channel.bell } ?: 0 }
@@ -198,7 +201,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                     textAlign = TextAlign.Center,
                 )
             }
-            else -> LazyColumn(Modifier.fillMaxSize()) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 items(list, key = { it.channel.id }, contentType = { "channel" }) { item ->
                     ChannelRow(
                         item,

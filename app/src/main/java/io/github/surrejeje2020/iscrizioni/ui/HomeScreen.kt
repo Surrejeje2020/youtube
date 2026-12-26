@@ -212,6 +212,7 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
     val finished = remember(allFinished, groupChannels) { allFinished.inGroup() }
     var modeName by rememberSaveable { mutableStateOf(HomeMode.Latest.name) }
     val mode = HomeMode.valueOf(modeName)
+    val listState = androidx.compose.runtime.saveable.rememberSaveable(modeName, groupPick, saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }
     val showLater = mode == HomeMode.Later
     val videos = when (mode) {
         HomeMode.Latest -> latest
@@ -314,7 +315,7 @@ fun HomeScreen(vm: FeedViewModel = viewModel()) {
                     }
                     val line = MaterialTheme.colorScheme.outlineVariant
                     val idleDot = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.fillMaxSize(), state = listState) {
                         val hero = list.first()
                         item(key = hero.id, contentType = "hero") {
                             Column(Modifier.timelineRail(line, TimelineDot.Hero, idleDot).padding(start = TIMELINE_START, end = 20.dp, bottom = 18.dp)) {
