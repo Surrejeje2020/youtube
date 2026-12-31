@@ -172,12 +172,12 @@ fun OutlineTag(text: String) {
 
 /** Riquadro scuro sopra le miniature (durata, WATCHED). */
 @Composable
-fun ThumbBadge(text: String, modifier: Modifier = Modifier, size: Int = 11) {
+fun ThumbBadge(text: String, modifier: Modifier = Modifier, size: Int = 11, background: Color = Color(0xD9141414)) {
     Text(
         text,
         color = Color.White,
         style = TextStyle(fontFamily = UbuntuSansMono, fontWeight = FontWeight.Bold, fontSize = size.sp),
-        modifier = modifier.background(Color(0xD9141414), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 3.dp),
+        modifier = modifier.background(background, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 3.dp),
     )
 }
 

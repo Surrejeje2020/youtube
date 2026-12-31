@@ -85,6 +85,14 @@ fun ChannelDetailScreen(channelId: String, vm: FeedViewModel, onBack: () -> Unit
             if (loading || unsubscribing) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             } else {
+                val member = channel?.member == true
+                IconButton(onClick = { channel?.let { vm.setMember(context, it.id, it.title, !member) } }) {
+                    Icon(
+                        if (member) TabIcons.MemberOn else TabIcons.Member,
+                        contentDescription = if (member) "I'm not a member" else "I'm a member",
+                        tint = if (member) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
                 val bell = channel?.bell == true
                 IconButton(onClick = { channel?.let { vm.setBell(context, it.id, it.title, !bell) } }) {
                     Icon(

@@ -72,4 +72,6 @@ object TabIcons {
     val Stats = icon("stats", listOf("M4 20h16", "M7 16v-4", "M12 16V6", "M17 16v-7"))
     val Bell = icon("bell", listOf("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z", "M10 20.5a2 2 0 0 0 4 0"))
     val BellOn = icon("bell-on", listOf("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z", "M10 20.5a2 2 0 0 0 4 0"), listOf("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"))
+    val Member = icon("member", listOf("M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"))
+    val MemberOn = icon("member-on", listOf("M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"), listOf("M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"))
 }

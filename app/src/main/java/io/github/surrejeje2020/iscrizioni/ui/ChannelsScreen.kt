@@ -211,6 +211,7 @@ fun ChannelsScreen(vm: FeedViewModel = viewModel()) {
                         onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                         onGroups = { groupsFor = item },
                         onBell = { vm.setBell(context, item.channel.id, item.channel.title, !item.channel.bell) },
+                        onMember = { vm.setMember(context, item.channel.id, item.channel.title, !item.channel.member) },
                         onUnsubscribe = { if (unsubscribing == null) askUnsubscribe = item },
                     )
                 }
@@ -253,6 +254,7 @@ private fun ChannelRow(
     onLongPress: () -> Unit,
     onGroups: () -> Unit,
     onBell: () -> Unit,
+    onMember: () -> Unit,
     onUnsubscribe: () -> Unit,
 ) {
     val ch = item.channel
@@ -263,6 +265,10 @@ private fun ChannelRow(
             DropdownMenuItem(
                 text = { Text(if (ch.bell) "Turn off notifications" else "Turn on notifications") },
                 onClick = { menu = false; onBell() },
+            )
+            DropdownMenuItem(
+                text = { Text(if (ch.member) "I'm not a member" else "I'm a member (members-only videos)") },
+                onClick = { menu = false; onMember() },
             )
             DropdownMenuItem(
                 text = { Text("Unsubscribe", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold) },
@@ -285,6 +291,10 @@ private fun ChannelRow(
                         ch.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (ch.member) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(TabIcons.MemberOn, contentDescription = "Member", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(15.dp))
+                    }
                     if (ch.bell) {
                         Spacer(Modifier.width(6.dp))
                         Icon(TabIcons.BellOn, contentDescription = "Notifications on", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(15.dp))

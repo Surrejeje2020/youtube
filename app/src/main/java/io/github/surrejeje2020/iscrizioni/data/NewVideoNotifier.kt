@@ -89,7 +89,12 @@ object NewVideoNotifier {
         val thumb = video.thumbnailUrl?.let { loadBitmap(it) }
         val open = PendingIntent.getActivity(
             context, id,
-            PlayerActivity.intent(context, video.id, video.title, video.channelTitle, video.publishedAt, fromNotification = true),
+            if (video.membersOnly) {
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("vnd.youtube:${video.id}")).setPackage("com.google.android.youtube")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            } else {
+                PlayerActivity.intent(context, video.id, video.title, video.channelTitle, video.publishedAt, fromNotification = true)
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val music = PendingIntent.getActivity(

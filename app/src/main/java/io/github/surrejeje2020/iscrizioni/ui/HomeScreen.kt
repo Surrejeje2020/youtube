@@ -85,6 +85,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = io.github.surrejeje2020.iscrizioni.data.SettingsStore(app)
 
     fun open(context: Context, video: VideoEntity) {
+        if (video.membersOnly) return openInYouTubeApp(context, video)
         viewModelScope.launch {
             repo.setOpened(video.id)
             when (settings.player.first()) {
@@ -117,6 +118,16 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             else -> "You'll be notified of new videos from $title."
         }
         android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    /** "I'm a member": legge anche i video solo per membri di questo canale. */
+    fun setMember(context: Context, channelId: String, title: String, on: Boolean) {
+        val msg = if (on) "Looking for members-only videos from $title…" else "$title: members-only videos no longer fetched."
+        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+        viewModelScope.launch {
+            val error = repo.setMember(channelId, on)
+            if (error != null) android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     fun hide(video: VideoEntity) {
@@ -526,6 +537,7 @@ fun VideoCard(
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
                 if (video.finishedAt != null) ThumbBadge("WATCHED", Modifier.align(Alignment.TopStart).padding(8.dp), size = 10)
+                if (video.membersOnly) ThumbBadge("MEMBERS", Modifier.align(Alignment.BottomStart).padding(8.dp), size = 10, background = Yaru.Orange)
                 if (video.durationSeconds > 0) {
                     ThumbBadge(formatDuration(video.durationSeconds), Modifier.align(Alignment.BottomEnd).padding(8.dp), size = 12)
                 }
@@ -554,6 +566,7 @@ fun VideoCard(
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
                 if (video.finishedAt != null) ThumbBadge("WATCHED", Modifier.align(Alignment.TopStart).padding(5.dp), size = 10)
+                if (video.membersOnly) ThumbBadge("MEMBERS", Modifier.align(Alignment.BottomStart).padding(5.dp), size = 9, background = Yaru.Orange)
                 if (video.durationSeconds > 0) {
                     ThumbBadge(formatDuration(video.durationSeconds), Modifier.align(Alignment.BottomEnd).padding(5.dp))
                 }

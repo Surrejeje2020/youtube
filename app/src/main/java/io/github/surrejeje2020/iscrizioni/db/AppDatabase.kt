@@ -29,6 +29,8 @@ data class ChannelEntity(
     val bell: Boolean = false,
     /** Da quando la campanella è accesa: si notificano solo i video usciti dopo. */
     val bellSince: Long? = null,
+    /** Membro a pagamento del canale (build 44): si leggono anche i video solo per membri. */
+    val member: Boolean = false,
 )
 
 /** Un video lungo di un canale seguito. */
@@ -55,6 +57,8 @@ data class VideoEntity(
     val hiddenAt: Long? = null,
     /** Quando è stata mostrata la notifica di questo video (build 42). */
     val notifiedAt: Long? = null,
+    /** Video solo per membri (build 44): si apre nell'app YouTube, dove c'è l'abbonamento. */
+    val membersOnly: Boolean = false,
 ) {
     /** Iniziato e non finito, con un punto da cui riprendere. */
     val inProgress get() = openedAt != null && finishedAt == null && positionSeconds > 0
@@ -234,6 +238,12 @@ interface ChannelDao {
     @Query("UPDATE channels SET bell = :on, bellSince = :since WHERE id = :id")
     suspend fun setBell(id: String, on: Boolean, since: Long?)
 
+    @Query("UPDATE channels SET member = :on WHERE id = :id")
+    suspend fun setMember(id: String, on: Boolean)
+
+    @Query("SELECT * FROM channels WHERE id = :id")
+    suspend fun byIdNow(id: String): ChannelEntity?
+
     @Query("SELECT * FROM channels WHERE bell = 1")
     suspend fun bellChannels(): List<ChannelEntity>
 
@@ -372,7 +382,7 @@ interface VideoDao {
         SuggestionCardEntity::class, DiscardedChannelEntity::class,
         ChannelGroupEntity::class, GroupMemberEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -398,7 +408,7 @@ abstract class AppDatabase : RoomDatabase() {
         val known = channels().allNow().associateBy { it.id }
         // Ultimo video e campanella restano quelli salvati: l'elenco di YouTube non li conosce.
         channels().upsert(subs.map { s ->
-            known[s.id]?.let { k -> s.copy(lastVideoAt = k.lastVideoAt, bell = k.bell, bellSince = k.bellSince) } ?: s
+            known[s.id]?.let { k -> s.copy(lastVideoAt = k.lastVideoAt, bell = k.bell, bellSince = k.bellSince, member = k.member) } ?: s
         })
         val ids = subs.map { it.id }
         channels().deleteOthers(ids)
@@ -491,11 +501,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Versione 11 (build 44): canali di cui si è membri e video solo per membri. */
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE channels ADD COLUMN member INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE videos ADD COLUMN membersOnly INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "iscrizioni.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build().also { instance = it }
         }
     }

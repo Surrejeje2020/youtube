@@ -77,7 +77,7 @@ object YouTubeApi {
     )
 
     /** Riferimento a un video in una playlist, con la data di pubblicazione. */
-    data class VideoRef(val id: String, val publishedAt: Instant)
+    data class VideoRef(val id: String, val publishedAt: Instant, val membersOnly: Boolean = false)
 
     /**
      * Ultimi video lunghi di un canale dalla playlist "UULF" (stesso suffisso dell'ID canale):
@@ -91,11 +91,19 @@ object YouTubeApi {
      * Video lunghi più dirette concluse: unisce la playlist "UULF" con "UULV" (le live, che YouTube tiene a parte)
      * e tiene i più recenti. Costa 2 unità. Un canale senza live non ha la playlist UULV: conta come vuota.
      */
-    suspend fun latestLongUploadsAndLives(apiKey: String, channelId: String, max: Int = 5): List<VideoRef> {
+    suspend fun latestLongUploadsAndLives(apiKey: String, channelId: String, max: Int = 5, member: Boolean = false): List<VideoRef> {
         val suffix = channelId.removePrefix("UC")
         val long = playlistVideos(apiKey, "UULF$suffix", max)
         val lives = playlistVideos(apiKey, "UULV$suffix", max)
-        return (long + lives).distinctBy { it.id }.sortedByDescending { it.publishedAt }.take(max)
+        // Build 44: i video solo per membri stanno nella playlist "UUMO" (non documentata, 1 unità in più).
+        // Se YouTube la rifiuta non si blocca l'aggiornamento: l'errore finisce nel registro di Diagnostics.
+        val members = if (!member) emptyList() else try {
+            playlistVideos(apiKey, "UUMO$suffix", max).map { it.copy(membersOnly = true) }
+        } catch (e: YouTubeException) {
+            ErrorLog.add("Members videos", "$channelId: ${e.message.orEmpty()}")
+            emptyList()
+        }
+        return (long + lives + members).distinctBy { it.id }.sortedByDescending { it.publishedAt }.take(max)
     }
 
     /** Ultimi Shorts di un canale dalla playlist "UUSH": serve solo alla verifica. */

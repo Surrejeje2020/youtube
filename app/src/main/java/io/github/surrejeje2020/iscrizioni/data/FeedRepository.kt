@@ -54,7 +54,8 @@ class FeedRepository private constructor(context: Context) {
     suspend fun syncChannel(channelId: String, seenBefore: Long? = null): String? {
         val key = SecretStore(ctx).flow(ApiKey.YouTube).first() ?: return "YouTube key missing."
         return try {
-            val refs = YouTubeApi.latestLongUploadsAndLives(key, channelId, 50)
+            val member = db.channels().byIdNow(channelId)?.member == true
+            val refs = YouTubeApi.latestLongUploadsAndLives(key, channelId, 50, member)
             refs.maxOfOrNull { it.publishedAt.toEpochMilli() }?.let { db.channels().bumpLastVideo(channelId, it) }
             val ids = refs.map { it.id }
             val known = db.videos().existing(ids).toSet()
@@ -63,8 +64,8 @@ class FeedRepository private constructor(context: Context) {
             // non sono novità: entrano già visti, così non riempiono la scheda Novità.
             // Per un canale appena seguito (seenBefore) vale lo stesso per i video più vecchi di due settimane.
             val cutoff = listOfNotNull(settings.allSeenAt.first(), seenBefore).maxOrNull()
-            db.videos().insertNew(details.map { v ->
-                v.toEntity().let { e -> if (cutoff != null && e.publishedAt <= cutoff) e.copy(watched = true) else e }
+            db.videos().insertNew(details.toEntities(refs).map { e ->
+                if (cutoff != null && e.publishedAt <= cutoff) e.copy(watched = true) else e
             })
             null
         } catch (e: YouTubeException) {
@@ -114,14 +115,14 @@ class FeedRepository private constructor(context: Context) {
             val bells = db.channels().bellChannels()
             if (bells.isEmpty()) return
             val refs = bells.flatMap { ch ->
-                runCatching { YouTubeApi.latestLongUploadsAndLives(key, ch.id, 5) }.getOrElse {
+                runCatching { YouTubeApi.latestLongUploadsAndLives(key, ch.id, 5, ch.member) }.getOrElse {
                     ErrorLog.add("Bell check", it.message ?: it.javaClass.simpleName); emptyList()
                 }.also { r -> r.maxOfOrNull { it.publishedAt.toEpochMilli() }?.let { db.channels().bumpLastVideo(ch.id, it) } }
             }
             val ids = refs.map { it.id }.distinct()
             val known = db.videos().existing(ids).toSet()
             val details = ids.filter { it !in known }.chunked(50).flatMap { YouTubeApi.videos(key, it) }
-            db.videos().insertNew(details.map { it.toEntity() })
+            db.videos().insertNew(details.toEntities(refs))
         } catch (e: Exception) {
             ErrorLog.add("Bell check", "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
         } finally {
@@ -228,7 +229,7 @@ class FeedRepository private constructor(context: Context) {
         val perChannel = subs.map { sub ->
             async {
                 gate.withPermit {
-                    YouTubeApi.latestLongUploadsAndLives(key, sub.id).also {
+                    YouTubeApi.latestLongUploadsAndLives(key, sub.id, member = sub.member).also {
                         done++
                         _status.value = SyncStatus.Running("Reading channels: $done of ${subs.size}")
                     }
@@ -246,7 +247,25 @@ class FeedRepository private constructor(context: Context) {
         val known = candidates.chunked(500).flatMap { db.videos().existing(it) }.toSet()
         val missing = candidates.filter { it !in known }
         val details = missing.chunked(50).flatMap { YouTubeApi.videos(key, it) }
-        db.videos().insertNew(details.map { it.toEntity() })
+        db.videos().insertNew(details.toEntities(perChannel.flatMap { it.second }))
+    }
+
+    /**
+     * Dettagli -> righe del database. I video della playlist dei membri (UUMO) sono segnati "membersOnly";
+     * quella playlist contiene anche gli Shorts per membri, quindi lì si scartano i video fino a 3 minuti.
+     */
+    private fun List<YouTubeApi.Video>.toEntities(refs: List<YouTubeApi.VideoRef>): List<VideoEntity> {
+        val members = refs.filter { it.membersOnly }.map { it.id }.toSet()
+        return mapNotNull { v ->
+            val m = v.id in members
+            if (m && v.durationSeconds in 1..180) null else v.toEntity().copy(membersOnly = m)
+        }
+    }
+
+    /** Membro di un canale: accendendolo, legge subito anche i video per membri di quel canale. */
+    suspend fun setMember(channelId: String, on: Boolean): String? {
+        db.channels().setMember(channelId, on)
+        return if (on) syncChannel(channelId) else null
     }
 
     private fun YouTubeApi.Video.toEntity() = VideoEntity(
